@@ -8,6 +8,7 @@ import type { Ignore } from 'ignore';
 import ignore from 'ignore';
 
 import type { IgnorePattern } from '../settings/settings.js';
+import { findModuleFile } from './code.js';
 import { exitWithError, exitWithInternalError } from './error.js';
 import { debug, warn } from './logging.js';
 
@@ -277,6 +278,23 @@ export function splitPathIntoSegments(path: string) {
   return convertToUnixishPath(path)
     .split('/')
     .filter((s) => s);
+}
+
+/**
+ * Resolves an absolute path on disk to the module it names, the way the
+ * resolver resolves an import against the files it analyzes (see
+ * `findModuleFile`). A folder with no index file resolves to the folder
+ * itself. Returns `undefined` if nothing on disk matches.
+ */
+export function resolveModulePathOnDisk(path: string): string | undefined {
+  const isFile = (candidate: string) =>
+    statSync(candidate, { throwIfNoEntry: false })?.isFile() ?? false;
+  return (
+    findModuleFile(path, isFile) ??
+    (statSync(path, { throwIfNoEntry: false })?.isDirectory()
+      ? path
+      : undefined)
+  );
 }
 
 export function getRelativePathFromRoot(

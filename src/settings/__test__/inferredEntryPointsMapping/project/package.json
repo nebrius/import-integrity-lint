@@ -6,6 +6,9 @@
     "./direct": "./dist/raw.js",
     "./mjs-sub": "./dist/legacy.mjs",
     "./decl": "./dist/decl.d.ts",
-    "./types-only": { "types": "./dist/types-entry.d.ts" }
+    "./types-only": { "types": "./dist/types-entry.d.ts" },
+    "./esm": "./dist/esm.mjs",
+    "./cjs": "./dist/cjs.cjs",
+    "./esm-types-only": { "types": "./dist/esm.d.mts" }
   }
 }

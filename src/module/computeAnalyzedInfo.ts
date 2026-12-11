@@ -228,6 +228,17 @@ type Origin = SingleOrigin | BarrelOrigin;
  */
 type Via = 'single' | 'barrel';
 
+/**
+ * Where a first party import or reexport leads: the module, and the
+ * declaration file it also reads names from, if any. A module and its
+ * declaration are one module split across two files, so the functions that
+ * follow a target always look in both. See `resolvedDeclarationPath`.
+ */
+type Target = {
+  resolvedModulePath: string;
+  resolvedDeclarationPath?: string;
+};
+
 /** Any entry that carries `importedBy` / `barrelImportedBy` lists. */
 type Reachable =
   | AnalyzedExport
@@ -291,7 +302,7 @@ function analyzeOrigin(
     // Only a single origin has a root, and this is the one place it is written
     const root = resolveName(
       ctx,
-      origin.importEntry.resolvedModulePath,
+      origin.importEntry,
       origin.importEntry.importName,
       'single'
     );
@@ -299,9 +310,9 @@ function analyzeOrigin(
       Object.assign(origin.importEntry, root);
     }
   } else {
-    markNamespace(
+    markTargetNamespace(
       ctx,
-      origin.importEntry.resolvedModulePath,
+      origin.importEntry,
       namespaceIncludesDefault(origin.importEntry)
     );
   }
@@ -417,9 +428,9 @@ function markImported(ctx: Context, entry: Reachable, via: Via) {
 }
 
 /**
- * Finds what `name`, imported from `file`, refers to, recording every entry
- * the lookup passes through as reached by the origin. Returns what the name
- * ultimately resolves to, or `undefined` if it wasn't found.
+ * Finds what `name`, imported through `target`, refers to, recording every
+ * entry the lookup passes through as reached by the origin. Returns what the
+ * name ultimately resolves to, or `undefined` if it wasn't found.
  *
  * Code the plugin can see always wins. Only when it supplies nothing does a
  * second search let a bare `export *` of a module the plugin can't look
@@ -429,14 +440,55 @@ function markImported(ctx: Context, entry: Reachable, via: Via) {
  */
 function resolveName(
   ctx: Context,
-  file: string,
+  target: Target,
   name: string,
   via: Via
 ): RootInfo | undefined {
   return (
-    searchName(ctx, file, name, { via, visited: new Set(), opaque: false }) ??
-    searchName(ctx, file, name, { via, visited: new Set(), opaque: true })
+    searchTarget(ctx, target, name, {
+      via,
+      visited: new Set(),
+      opaque: false,
+    }) ??
+    searchTarget(ctx, target, name, { via, visited: new Set(), opaque: true })
   );
+}
+
+/**
+ * One search for `name` where `target` leads. With a declaration attached,
+ * both files are searched so that both files' entries are recorded as
+ * reached: a JavaScript export that is only ever imported as a type is still
+ * used. The declaration's answer wins, since it describes the module, but
+ * when the declaration itself holds the export the root is still reported as
+ * the module, which is what rules compare against.
+ */
+function searchTarget(
+  ctx: Context,
+  target: Target,
+  name: string,
+  search: NameSearch
+): RootInfo | undefined {
+  const fromModule = searchName(ctx, target.resolvedModulePath, name, search);
+  const { resolvedDeclarationPath } = target;
+  if (resolvedDeclarationPath === undefined) {
+    return fromModule;
+  }
+  const fromDeclaration = searchName(
+    ctx,
+    resolvedDeclarationPath,
+    name,
+    search
+  );
+  if (!fromDeclaration) {
+    return fromModule;
+  }
+  if (
+    fromDeclaration.rootModuleType === 'firstPartyCode' &&
+    fromDeclaration.rootModulePath === resolvedDeclarationPath
+  ) {
+    return { ...fromDeclaration, rootModulePath: target.resolvedModulePath };
+  }
+  return fromDeclaration;
 }
 
 /** One of `resolveName`'s searches. */
@@ -490,12 +542,7 @@ function searchName(
         if (hit.resolvedModuleType !== 'firstPartyCode') {
           return resolveNonCodeTarget(hit);
         }
-        const root = searchName(
-          ctx,
-          hit.resolvedModulePath,
-          hit.importName,
-          search
-        );
+        const root = searchTarget(ctx, hit, hit.importName, search);
         if (root) {
           return root;
         }
@@ -515,11 +562,7 @@ function searchName(
         if (hit.resolvedModuleType !== 'firstPartyCode') {
           return resolveNonCodeTarget(hit);
         }
-        markNamespace(
-          ctx,
-          hit.resolvedModulePath,
-          namespaceIncludesDefault(hit)
-        );
+        markTargetNamespace(ctx, hit, namespaceIncludesDefault(hit));
         return {
           rootModuleType: 'firstPartyCode',
           rootModulePath: currentFile,
@@ -549,12 +592,7 @@ function searchName(
     ) {
       continue;
     }
-    const root = searchName(
-      ctx,
-      reexportEntry.resolvedModulePath,
-      name,
-      search
-    );
+    const root = searchTarget(ctx, reexportEntry, name, search);
     if (root) {
       markImported(ctx, reexportEntry, via);
       return root;
@@ -654,7 +692,7 @@ function markNamespace(ctx: Context, file: string, includeDefault: boolean) {
     // ...but a single reexport only brings the one export it names into the
     // namespace, so follow it by name rather than marking its whole file
     if (entry.resolvedModuleType === 'firstPartyCode') {
-      resolveName(ctx, entry.resolvedModulePath, entry.importName, 'barrel');
+      resolveName(ctx, entry, entry.importName, 'barrel');
     }
   }
   for (const entry of fileDetails.barrelReexports) {
@@ -663,11 +701,22 @@ function markNamespace(ctx: Context, file: string, includeDefault: boolean) {
     }
     markImported(ctx, entry, 'barrel');
     if (entry.resolvedModuleType === 'firstPartyCode') {
-      markNamespace(
-        ctx,
-        entry.resolvedModulePath,
-        namespaceIncludesDefault(entry)
-      );
+      markTargetNamespace(ctx, entry, namespaceIncludesDefault(entry));
     }
+  }
+}
+
+/**
+ * Records every member of the namespace `target` leads to. With a declaration
+ * attached, the namespace is the union of both files' namespaces.
+ */
+function markTargetNamespace(
+  ctx: Context,
+  target: Target,
+  includeDefault: boolean
+) {
+  markNamespace(ctx, target.resolvedModulePath, includeDefault);
+  if (target.resolvedDeclarationPath !== undefined) {
+    markNamespace(ctx, target.resolvedDeclarationPath, includeDefault);
   }
 }

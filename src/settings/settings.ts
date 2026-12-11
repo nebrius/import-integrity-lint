@@ -5,7 +5,7 @@ import type { Ignore } from 'ignore';
 import ignore from 'ignore';
 
 import type { GenericContext } from '../types/context.js';
-import { escapeRegExp } from '../util/code.js';
+import { escapeRegExp, isDeclarationFile } from '../util/code.js';
 import { exitWithError, exitWithInternalError } from '../util/error.js';
 import {
   getMonorepoPackages,
@@ -263,10 +263,7 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
       // Declaration files are compiled artifacts, never source, so they're
       // excluded from both direct-use branches below (the mapping branch
       // rewrites them back to source instead)
-      const isDeclarationFile =
-        value.endsWith('.d.ts') ||
-        value.endsWith('.d.mts') ||
-        value.endsWith('.d.cts');
+      const isDeclaration = isDeclarationFile(value);
 
       // If this is a TypeScript file, we know it's not mapped and can use its
       // entry directly
@@ -274,7 +271,7 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
         (value.endsWith('.ts') ||
           value.endsWith('.mts') ||
           value.endsWith('.cts')) &&
-        !isDeclarationFile
+        !isDeclaration
       ) {
         inferredEntryPoints[key] = value;
       }
@@ -290,21 +287,20 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
         function stripExtension(path: string): string {
           return path.replace(/\.d\.(?:ts|mts|cts)$|\.[^/.]+$/, '');
         }
-        let srcFile: string | undefined;
-        if (existsSync(join(packageRootDir, baseFile))) {
-          srcFile = baseFile;
-        } else {
-          const withoutExt = stripExtension(baseFile);
-          const tsBaseFile = `${withoutExt}.ts`;
-          if (existsSync(join(packageRootDir, tsBaseFile))) {
-            srcFile = tsBaseFile;
-          } else {
-            const tsxBaseFile = `${withoutExt}.tsx`;
-            if (existsSync(join(packageRootDir, tsxBaseFile))) {
-              srcFile = tsxBaseFile;
-            }
-          }
-        }
+        const withoutExt = stripExtension(baseFile);
+        // An ESM or CommonJS output most likely comes from the same flavor of
+        // TypeScript, but bundlers also emit `.mjs` and `.cjs` from plain `.ts`
+        const sameFlavorSources = /\.(?:mjs|d\.mts)$/.test(baseFile)
+          ? [`${withoutExt}.mts`]
+          : /\.(?:cjs|d\.cts)$/.test(baseFile)
+            ? [`${withoutExt}.cts`]
+            : [];
+        const srcFile = [
+          baseFile,
+          ...sameFlavorSources,
+          `${withoutExt}.ts`,
+          `${withoutExt}.tsx`,
+        ].find((candidate) => existsSync(join(packageRootDir, candidate)));
 
         if (srcFile) {
           inferredEntryPoints[key] = srcFile;
@@ -313,7 +309,7 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
       // If the export points at a file that exists in the package as-is (e.g. a
       // pure-JavaScript package whose exports reference source files directly)
       // we can use its entry directly
-      else if (!isDeclarationFile && existsSync(join(packageRootDir, value))) {
+      else if (!isDeclaration && existsSync(join(packageRootDir, value))) {
         inferredEntryPoints[key] = value;
       }
       // Otherwise, with a tsconfig mapping in play, the export points at
@@ -364,6 +360,9 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
           `Alias path ${path} must not end with "*" when ${symbol} does not end with "*"`
         );
       }
+      // Stored as written. The resolver turns it into a file at each
+      // resolution, against the files analyzed at that moment, so a target
+      // renamed or created after settings were read is still found.
       fixedAliases[symbol] = path;
     }
   }

@@ -31,10 +31,17 @@ export const noEntryPointImports = createRule({
     }
 
     for (const importEntry of fileInfo.singleImports) {
+      if (importEntry.rootModuleType !== 'firstPartyCode') {
+        continue;
+      }
+      // The root module, not the root export, decides, since a JavaScript
+      // entry point's types live in its declaration file, which is not itself
+      // an entry point
+      const rootFileDetails = packageInfo.files.get(importEntry.rootModulePath);
       if (
-        importEntry.rootModuleType === 'firstPartyCode' &&
-        (importEntry.rootExportEntry.isEntryPoint ||
-          importEntry.rootExportEntry.isExternallyImported)
+        rootFileDetails?.fileType === 'code' &&
+        (rootFileDetails.entryPointSpecifier !== undefined ||
+          rootFileDetails.isExternallyImported)
       ) {
         context.report({
           messageId: 'noEntryPointImports',

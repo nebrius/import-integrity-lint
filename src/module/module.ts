@@ -33,10 +33,7 @@ import {
 } from './computeBaseInfo.js';
 import { computeRepoInfo } from './computeRepoInfo.js';
 import {
-  addResolvedInfoForFile,
-  computeFolderTree,
   computeResolvedInfo,
-  deleteResolvedInfoForFile,
   updateResolvedInfoForFile,
 } from './computeResolvedInfo.js';
 
@@ -327,12 +324,11 @@ export function updateCacheFromFileSystem({
   let numAdditions = 0;
   let numModified = 0;
 
-  // First, process any file deletes
+  // First, process any file deletes. Resolutions are recomputed below.
   const baseStart = performance.now();
   for (const filePath of changes.deleted) {
     if (basePackageInfo.files.has(filePath)) {
       numDeletes++;
-      deleteResolvedInfoForFile(filePath, basePackageInfo, resolvedPackageInfo);
       deleteBaseInfoForFile(filePath, basePackageInfo);
     }
   }
@@ -597,13 +593,26 @@ export function updateCacheForFile({
     addBaseInfoForFile(baseOptions, basePackageInfo);
     const baseEnd = performance.now();
 
+    // A file the parser rejects is skipped, as at startup. Nothing changed,
+    // and recomputing here would repeat on every lint of the file.
+    if (!basePackageInfo.files.has(filePath)) {
+      return false;
+    }
+
+    // A new file can change where other files' imports resolve, e.g. `foo.ts`
+    // created beside `foo.js` takes over `./foo.js`, so every import is
+    // resolved again, as when the filesystem sync sees an added file.
+    // TODO: like the filesystem sync, this could recompute only the imports
+    // whose last path segment could name the new file
     const resolveStart = performance.now();
-    computeFolderTree(basePackageInfo);
-    addResolvedInfoForFile(filePath, basePackageInfo, resolvedPackageInfo);
+    const resolvedPackageInfoWithFile = computeResolvedInfo(basePackageInfo);
+    resolvedPackageInfos.set(packageRootDir, resolvedPackageInfoWithFile);
     const resolveEnd = performance.now();
 
     const anazlyzeStart = performance.now();
-    const analyzedPackageInfo = computeAnalyzedInfo(resolvedPackageInfo);
+    const analyzedPackageInfo = computeAnalyzedInfo(
+      resolvedPackageInfoWithFile
+    );
     analyzedPackageInfos.set(packageRootDir, analyzedPackageInfo);
     const analyzeEnd = performance.now();
 

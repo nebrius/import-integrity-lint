@@ -9,6 +9,7 @@ const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'a.ts');
 const FILE_B = join(TEST_PACKAGE_DIR, 'b.ts');
 const FILE_D_DTS = join(TEST_PACKAGE_DIR, 'd.d.ts');
+const FILE_DECLARED_DMTS = join(TEST_PACKAGE_DIR, 'declared.d.mts');
 const FILE_E = join(TEST_PACKAGE_DIR, 'e.ts');
 // g through o are each consumed only through a barrel of some kind by h.ts;
 // q.ts is a barrel nothing imports through.
@@ -18,12 +19,20 @@ const FILE_K = join(TEST_PACKAGE_DIR, 'k.ts');
 const FILE_M = join(TEST_PACKAGE_DIR, 'm.ts');
 const FILE_O = join(TEST_PACKAGE_DIR, 'o.ts');
 const FILE_Q = join(TEST_PACKAGE_DIR, 'q.ts');
+// pair.js is only ever imported as a type, through its declaration pair.d.ts
+const FILE_PAIR_JS = join(TEST_PACKAGE_DIR, 'pair.js');
 
 const ruleTester = new RuleTester({
   languageOptions: {
     parserOptions: {
       projectService: {
-        allowDefaultProject: ['*.ts*', '__fixture__/*.ts*', '__test__/*.ts*'],
+        allowDefaultProject: [
+          '*.ts*',
+          '*.js',
+          '*.d.mts',
+          '__fixture__/*.ts*',
+          '__test__/*.ts*',
+        ],
         // Each case lints a different fixture file so the barrel shapes stay
         // isolated; the tester's default cap of 8 distinct files is a
         // performance heuristic for real projects, not a limit that matters
@@ -78,6 +87,29 @@ export function a1(arg: number | string): void {
     {
       code: readFileSync(FILE_D_DTS, 'utf8'),
       filename: FILE_D_DTS,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Declaration files of every flavor are skipped
+    {
+      code: readFileSync(FILE_DECLARED_DMTS, 'utf8'),
+      filename: FILE_DECLARED_DMTS,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A type import of a JavaScript module reads its declaration, and still
+    // counts as using the JavaScript export
+    {
+      code: readFileSync(FILE_PAIR_JS, 'utf8'),
+      filename: FILE_PAIR_JS,
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

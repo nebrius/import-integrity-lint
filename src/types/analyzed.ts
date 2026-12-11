@@ -96,6 +96,10 @@ type AnalyzedImportBase =
        *
        * then `rootModulePath` in `foo.ts` is `/path/to/baz.ts`. Contrast this
        * with `resolvedModulePath` which equals `/path/to/bar.ts`.
+       *
+       * Like `resolvedModulePath`, this names the module. When the root is a
+       * JavaScript file with a sibling declaration, it is the JavaScript file
+       * even if `rootExportEntry` comes from the declaration.
        */
       rootModulePath: string;
 

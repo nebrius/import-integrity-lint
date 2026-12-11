@@ -5,7 +5,7 @@ import { getAllPackageSettings } from '../../settings.js';
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_INDEX = join(TEST_PACKAGE_DIR, 'src', 'index.ts');
 
-it('Infers entry points by mapping outDir to rootDir, with .ts and .tsx fallbacks', () => {
+it('Infers entry points by mapping outDir to rootDir, with same-flavor, .ts, and .tsx fallbacks', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_INDEX,
     settings: {
@@ -40,6 +40,15 @@ it('Infers entry points by mapping outDir to rootDir, with .ts and .tsx fallback
       type: 'static',
       subPath: './types-only',
       filePath: './src/types-entry.ts',
+    },
+    // An ESM or CommonJS output maps to the same flavor of TypeScript first,
+    // for both the output and its declaration
+    { type: 'static', subPath: './esm', filePath: './src/esm.mts' },
+    { type: 'static', subPath: './cjs', filePath: './src/cjs.cts' },
+    {
+      type: 'static',
+      subPath: './esm-types-only',
+      filePath: './src/esm.mts',
     },
   ]);
 });

@@ -326,6 +326,56 @@ export type * as e1star from '../e/e1';`,
     },
   ],
   invalid: [
+    // A type import of a JavaScript module reads its declaration, but still
+    // names the module, so a restriction on the module applies to it
+    {
+      code: `import type { Legacy } from './legacy.js';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'restrictedImport',
+          data: { message: `${FILE_A} is not allowed to import ./legacy.js` },
+        },
+      ],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'first-party',
+              filepath: './legacy.js',
+              allowed: ['./c.ts'],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `import type { Legacy } from './legacy';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'restrictedImport',
+          data: { message: `${FILE_A} is not allowed to import ./legacy` },
+        },
+      ],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'first-party',
+              filepath: './legacy.js',
+              allowed: ['./c.ts'],
+            },
+          ],
+        },
+      ],
+    },
     // Flags on the { regex } form apply
     {
       code: `import { b } from './b';`,

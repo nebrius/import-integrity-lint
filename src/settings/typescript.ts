@@ -1,11 +1,14 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
 import ts from 'typescript';
 
-import { VALID_EXTENSIONS } from '../util/code.js';
-import { isDefaultIgnoredPath, isPathWithinDir } from '../util/files.js';
+import {
+  isDefaultIgnoredPath,
+  isPathWithinDir,
+  resolveModulePathOnDisk,
+} from '../util/files.js';
 import { warn } from '../util/logging.js';
 import type { PackageSettings } from './user.js';
 
@@ -87,17 +90,15 @@ function normalizePath(
   return path;
 }
 
-// Resolve a tsconfig `paths` entry to an absolute path on disk, mirroring the
-// subset of TypeScript's resolution behavior we care about for alias tracking.
+// Find what a tsconfig `paths` entry names on disk, to decide whether to keep
+// the alias. The alias itself is stored as written, and the resolver turns it
+// into a file at each resolution.
 //
-// - Wildcard entries (`@/*` -> `src/*`) keep the `*` in the returned path; we
-//   only verify that the directory portion exists, since the wildcard is
-//   substituted at import resolution time.
-// - Direct file matches (e.g. `src/a.ts`) are returned as-is.
-// - Directories are resolved to their `index.<ext>` if one exists, otherwise
-//   the directory path itself is returned.
-// - Bare module-style entries (e.g. `./foo` referring to `./foo.ts`) are
-//   resolved by appending the supported code extensions in order.
+// - Wildcard entries (`@/*` -> `src/*`) keep the `*`; we only verify that the
+//   directory portion exists, since the wildcard is substituted at import
+//   resolution time.
+// - Any other entry names a module the same way an import does (see
+//   `resolveModulePathOnDisk`).
 //
 // Returns `undefined` if nothing on disk matches, so the caller can skip the
 // alias instead of throwing.
@@ -109,37 +110,7 @@ function resolveTsConfigPathEntry(
       ? absolutePathEntry
       : undefined;
   }
-
-  if (existsSync(absolutePathEntry)) {
-    let isDirectory = false;
-    try {
-      isDirectory = statSync(absolutePathEntry).isDirectory();
-    } catch {
-      // Race conditions on the filesystem are rare but possible; treat as
-      // a non-directory match.
-    }
-    if (isDirectory) {
-      for (const ext of VALID_EXTENSIONS) {
-        const indexCandidate = join(absolutePathEntry, 'index' + ext);
-        if (existsSync(indexCandidate)) {
-          return indexCandidate;
-        }
-      }
-    }
-    return absolutePathEntry;
-  }
-
-  // TypeScript's `paths` convention allows pointing to a module specifier
-  // without an extension (e.g. `"foo": ["./bar"]` referring to `./bar.ts`).
-  // Try the supported code extensions in order.
-  for (const ext of VALID_EXTENSIONS) {
-    const candidate = absolutePathEntry + ext;
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  return undefined;
+  return resolveModulePathOnDisk(absolutePathEntry);
 }
 
 function parseTsConfig(
@@ -266,7 +237,7 @@ function parseTsConfig(
       continue;
     }
 
-    parsedPaths[symbol] = resolvedPathEntry;
+    parsedPaths[symbol] = absolutePathEntry;
   }
 
   return {

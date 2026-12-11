@@ -1,3 +1,4 @@
+import { isDeclarationFile } from '../../util/code.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
 export const noUnusedExports = createRule({
@@ -15,11 +16,12 @@ export const noUnusedExports = createRule({
     defaultOptions: [],
   },
   create(context) {
-    // .d.ts files are not typically referenced directly, and instead are used
-    // to type ambient modules. Sometimes they are used directly though when
-    // paired with a neighboring vanilla JS file. Either way, we're making the
-    // tradeoff of potentially missing an unused type export for better DX.
-    if (context.filename.endsWith('.d.ts')) {
+    // Declaration files (.d.ts, .d.mts, .d.cts) are not typically referenced
+    // directly, and instead are used to type ambient modules. Sometimes they
+    // are used directly though when paired with a neighboring vanilla JS file.
+    // Either way, we're making the tradeoff of potentially missing an unused
+    // type export for better DX.
+    if (isDeclarationFile(context.filename)) {
       return {};
     }
 

@@ -54,6 +54,17 @@ const WILDCARD_AND_FIXED_SETTINGS = {
   },
 };
 
+// config.js has a sibling declaration, config.d.ts
+const PAIR_ALIAS_SETTINGS = {
+  'import-integrity': {
+    packageRootDir: TEST_PACKAGE_DIR,
+    alias: {
+      '@config': './config.js',
+    },
+    mode: 'fix',
+  },
+};
+
 // =============================================================================
 // mode: 'always'
 // =============================================================================
@@ -165,6 +176,39 @@ ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
       options: [{ mode: 'always' }],
       errors: [{ messageId: 'preferAlias' }],
       output: `import { standalone } from '@standalone';\n`,
+    },
+    // A fixed alias in settings may leave off the extension, like an import
+    {
+      code: `import { standalone } from '../standalone';\n`,
+      filename: FILE_INDEX,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          alias: { '@standalone': './standalone' },
+          mode: 'fix',
+        },
+      },
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias' }],
+      output: `import { standalone } from '@standalone';\n`,
+    },
+    // A type import of a JavaScript module reads its declaration, but still
+    // names the module, so an alias to the module matches it
+    {
+      code: `import type { Config } from './config.js';\n`,
+      filename: FILE_STANDALONE,
+      settings: PAIR_ALIAS_SETTINGS,
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias' }],
+      output: `import type { Config } from '@config';\n`,
+    },
+    {
+      code: `import type { Config } from './config';\n`,
+      filename: FILE_STANDALONE,
+      settings: PAIR_ALIAS_SETTINGS,
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias' }],
+      output: `import type { Config } from '@config';\n`,
     },
     // Reexport
     {

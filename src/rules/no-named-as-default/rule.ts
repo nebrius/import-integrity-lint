@@ -1,11 +1,42 @@
+import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+
+/**
+ * Whether a file the statement reads has a named export called `name`. A
+ * statement reads its module, and also a JavaScript module's declaration file
+ * when one is attached (see `resolvedDeclarationPath`), since the two are one
+ * module split across two files.
+ */
+function hasNamedExport(
+  packageInfo: AnalyzedPackageInfo,
+  entry: { resolvedModulePath: string; resolvedDeclarationPath?: string },
+  name: string
+) {
+  return [entry.resolvedModulePath, entry.resolvedDeclarationPath].some(
+    (filePath) => {
+      if (filePath === undefined) {
+        return false;
+      }
+      const fileDetails = packageInfo.files.get(filePath);
+      /* istanbul ignore if */
+      if (fileDetails?.fileType !== 'code') {
+        return false;
+      }
+      return [
+        ...fileDetails.exports,
+        ...fileDetails.singleReexports,
+        ...fileDetails.barrelReexports,
+      ].some((exportEntry) => exportEntry.exportName === name);
+    }
+  );
+}
 
 export const noNamedAsDefault = createRule({
   name: 'no-named-as-default',
   meta: {
     docs: {
       description:
-        'Ensures that imports of Node.js modules use the `node:` prefix',
+        'Ensures that default imports do not have the same name as a named export in the file being imported from',
     },
     schema: [],
     fixable: undefined,
@@ -26,7 +57,7 @@ export const noNamedAsDefault = createRule({
       return {};
     }
 
-    const { fileInfo } = esmInfo;
+    const { fileInfo, packageInfo } = esmInfo;
     /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
@@ -34,58 +65,27 @@ export const noNamedAsDefault = createRule({
 
     for (const importEntry of fileInfo.singleImports) {
       if (
-        importEntry.importName !== 'default' ||
-        !importEntry.resolvedModulePath
+        importEntry.importName === 'default' &&
+        importEntry.resolvedModuleType === 'firstPartyCode' &&
+        hasNamedExport(packageInfo, importEntry, importEntry.importAlias)
       ) {
-        continue;
-      }
-      const fileDetails = esmInfo.packageInfo.files.get(
-        importEntry.resolvedModulePath
-      );
-      /* istanbul ignore if */
-      if (!fileDetails || fileDetails.fileType !== 'code') {
-        continue;
-      }
-      for (const exportEntry of [
-        ...fileDetails.exports,
-        ...fileDetails.singleReexports,
-        ...fileDetails.barrelReexports,
-      ]) {
-        if (exportEntry.exportName === importEntry.importAlias) {
-          context.report({
-            loc: getLocFromRange(context, importEntry.reportNodeRange),
-            messageId: 'noNamedAsDefault',
-          });
-        }
+        context.report({
+          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          messageId: 'noNamedAsDefault',
+        });
       }
     }
 
-    for (const importEntry of fileInfo.singleReexports) {
-      /* istanbul ignore if */
+    for (const reexportEntry of fileInfo.singleReexports) {
       if (
-        importEntry.importName !== 'default' ||
-        !importEntry.resolvedModulePath
+        reexportEntry.importName === 'default' &&
+        reexportEntry.resolvedModuleType === 'firstPartyCode' &&
+        hasNamedExport(packageInfo, reexportEntry, reexportEntry.exportName)
       ) {
-        continue;
-      }
-      const fileDetails = esmInfo.packageInfo.files.get(
-        importEntry.resolvedModulePath
-      );
-      /* istanbul ignore if */
-      if (!fileDetails || fileDetails.fileType !== 'code') {
-        continue;
-      }
-      for (const exportEntry of [
-        ...fileDetails.exports,
-        ...fileDetails.singleReexports,
-        ...fileDetails.barrelReexports,
-      ]) {
-        if (exportEntry.exportName === importEntry.exportName) {
-          context.report({
-            loc: getLocFromRange(context, importEntry.reportNodeRange),
-            messageId: 'noNamedAsDefault',
-          });
-        }
+        context.report({
+          loc: getLocFromRange(context, reexportEntry.reportNodeRange),
+          messageId: 'noNamedAsDefault',
+        });
       }
     }
 

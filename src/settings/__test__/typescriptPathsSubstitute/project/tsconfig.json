@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@only-ts": ["src/only-ts.js"],
+      "@both": ["src/both.js"],
+      "@types": ["src/types"],
+      "@utils": ["src/utils"]
+    }
+  }
+}

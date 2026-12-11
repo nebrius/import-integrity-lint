@@ -7,6 +7,7 @@ import { parse } from '@typescript-eslint/typescript-estree';
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../settings/settings.js';
 import {
+  _testOnlyResetPackageInfo,
   getPackageInfo,
   initializePackage,
   updateCacheForFile,
@@ -592,4 +593,126 @@ console.log(x, load);
     })
   ).toBe(false);
   expectAligned();
+});
+
+describe('A file first seen in the editor re-resolves existing imports', () => {
+  // These files only ever exist in memory, through the editor path
+  function addInEditor(filePath: string, fileContents: string) {
+    updateCacheForFile({
+      filePath,
+      fileContents,
+      ast: parseContents(fileContents),
+      packageSettings,
+    });
+  }
+
+  const CONSUMER = join(TEST_PACKAGE_DIR, 'consumer.ts');
+
+  it('moves an import to a TypeScript sibling created beside its JavaScript file', () => {
+    initializePackage(packageSettings);
+    const FOO_JS = join(TEST_PACKAGE_DIR, 'foo.js');
+    const FOO_TS = join(TEST_PACKAGE_DIR, 'foo.ts');
+
+    addInEditor(FOO_JS, 'export const x = 1;');
+    addInEditor(CONSUMER, `import { x } from './foo.js';\nconsole.log(x);`);
+    expect(getCodeFile(CONSUMER).singleImports[0].resolvedModulePath).toBe(
+      FOO_JS
+    );
+
+    addInEditor(FOO_TS, 'export const x = 1;');
+    expect(getCodeFile(CONSUMER).singleImports[0].resolvedModulePath).toBe(
+      FOO_TS
+    );
+  });
+
+  it('attaches a declaration created beside a JavaScript file, and detaches it once deleted', () => {
+    initializePackage(packageSettings);
+    const X_JS = join(TEST_PACKAGE_DIR, 'x.js');
+    const X_DTS = join(TEST_PACKAGE_DIR, 'x.d.ts');
+
+    addInEditor(X_JS, 'export const x = 1;');
+    addInEditor(CONSUMER, `import type { X } from './x.js';\nlet y: X;`);
+    expect(
+      getCodeFile(CONSUMER).singleImports[0].resolvedDeclarationPath
+    ).toBeUndefined();
+
+    addInEditor(X_DTS, 'export type X = number;');
+    let [entry] = getCodeFile(CONSUMER).singleImports;
+    expect(entry.resolvedModulePath).toBe(X_JS);
+    expect(entry.resolvedDeclarationPath).toBe(X_DTS);
+    expect(entry.rootModuleType).toBe('firstPartyCode');
+
+    // A delete is followed by a full recompute of resolutions
+    updateCacheFromFileSystem({
+      repoRootDir: packageSettings.repoRootDir,
+      packageRootDir: packageSettings.packageRootDir,
+      changes: { added: [], modified: [], deleted: [X_DTS] },
+      packageJsons: [],
+      packageSettings,
+      operationStart: Date.now(),
+    });
+    [entry] = getCodeFile(CONSUMER).singleImports;
+    expect(entry.resolvedModulePath).toBe(X_JS);
+    expect(entry.resolvedDeclarationPath).toBeUndefined();
+  });
+});
+
+it('Skips a new file in the editor that the parser rejects', () => {
+  initializePackage(packageSettings);
+  const UNPARSEABLE = join(TEST_PACKAGE_DIR, 'unparseable.ts');
+  const changed = updateCacheForFile({
+    filePath: UNPARSEABLE,
+    fileContents: '+_)(*&^%$%)',
+    ast: parseContents(''),
+    packageSettings,
+  });
+  expect(changed).toBe(false);
+  expect(getPackageInfo(TEST_PACKAGE_DIR).files.has(UNPARSEABLE)).toBe(false);
+});
+
+it('Resolves a fixed alias to its target after the target is renamed', () => {
+  // Settings store the alias as written, so the resolver finds whatever file
+  // it names now, not the file it named when settings were read
+  const settings: ParsedPackageSettings = {
+    ...packageSettings,
+    fixedAliases: { '@config': join(TEST_PACKAGE_DIR, 'config') },
+  };
+  const CONFIG_TS = join(TEST_PACKAGE_DIR, 'config.ts');
+  const CONFIG_TSX = join(TEST_PACKAGE_DIR, 'config.tsx');
+  const CONSUMER = join(TEST_PACKAGE_DIR, 'consumer.ts');
+  function addInEditor(filePath: string, fileContents: string) {
+    updateCacheForFile({
+      filePath,
+      fileContents,
+      ast: parseContents(fileContents),
+      packageSettings: settings,
+    });
+  }
+
+  _testOnlyResetPackageInfo();
+  initializePackage(settings);
+  addInEditor(CONFIG_TS, 'export const config = 1;');
+  addInEditor(
+    CONSUMER,
+    `import { config } from '@config';\nconsole.log(config);`
+  );
+  expect(getCodeFile(CONSUMER).singleImports[0].resolvedModulePath).toBe(
+    CONFIG_TS
+  );
+
+  // The rename: the new file appears in the editor, then the old one is
+  // deleted on disk
+  addInEditor(CONFIG_TSX, 'export const config = 1;');
+  updateCacheFromFileSystem({
+    repoRootDir: settings.repoRootDir,
+    packageRootDir: settings.packageRootDir,
+    changes: { added: [], modified: [], deleted: [CONFIG_TS] },
+    packageJsons: [],
+    packageSettings: settings,
+    operationStart: Date.now(),
+  });
+  expect(getCodeFile(CONSUMER).singleImports[0].resolvedModulePath).toBe(
+    CONFIG_TSX
+  );
+  _testOnlyResetPackageInfo();
 });

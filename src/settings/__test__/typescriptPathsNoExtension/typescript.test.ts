@@ -5,13 +5,12 @@ import { getAllPackageSettings } from '../../settings.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
-const FILE_DIR_INDEX = join(TEST_PACKAGE_DIR, 'src', 'dir', 'index.ts');
 
 // Regression: tsconfig `paths` entries that omit the file extension (the
 // standard TypeScript convention, e.g. `"@a": ["src/a"]` referring to
 // `src/a.ts`) and entries that point to a directory containing an `index.ts`
-// must resolve to a real code file. Previously this case threw and crashed
-// the rule outright.
+// must be kept. Previously this case threw and crashed the rule outright.
+// Aliases are stored as written, and the resolver turns them into files.
 it('Resolves tsconfig paths entries that omit extensions or use index files', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
@@ -46,8 +45,8 @@ it('Resolves tsconfig paths entries that omit extensions or use index files', ()
       '@subdir/': join(TEST_PACKAGE_DIR, 'src', 'sub' + sep),
     },
     fixedAliases: {
-      '@a': FILE_A,
-      '@dir': FILE_DIR_INDEX,
+      '@a': join(TEST_PACKAGE_DIR, 'src', 'a'),
+      '@dir': join(TEST_PACKAGE_DIR, 'src', 'dir'),
     },
   };
   expect(packageSettings).toEqual(expected);

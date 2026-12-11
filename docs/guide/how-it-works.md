@@ -54,7 +54,7 @@ Import Integrity uses its own high-performance resolver to achieve this speed. I
 
 Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move third party module resolution to the end, and can "default" to imports being third party imports if not found in memory (the only case where file-system lookups are usually needed).
 
-In this phase, changes to one file may impact the information in another file. Nonetheless, determining which files are impacted is relatively straightforward. In addition, changes typically do not impact a large number of other file's caches. This means we can still use caching in this phase to measurably improve performance.
+In this phase, where an import resolves depends only on its module specifier, the set of files in the package, and the aliases. Editing a file changes none of these, so an edit only re-resolves that file's own imports. Adding or deleting a file can change where other files' imports resolve, so it re-resolves every file. The edit is by far the more common case, so caching still measurably improves performance in this phase.
 
 Details for the information computed in this stage can be viewed in the [types file for resolved information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/resolved.ts).
 

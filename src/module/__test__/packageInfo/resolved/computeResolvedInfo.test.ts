@@ -1,16 +1,14 @@
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import type { StrippedResolvedFileDetails } from '../../../../__test__/util.js';
+import { isCodeFile } from '../../../../util/code.js';
 import {
   addBaseInfoForFile,
   computeBaseInfo,
   updateBaseInfoForFile,
 } from '../../../computeBaseInfo.js';
 import {
-  addResolvedInfoForFile,
-  computeFolderTree,
   computeResolvedInfo,
-  deleteResolvedInfoForFile,
   updateResolvedInfoForFile,
 } from '../../../computeResolvedInfo.js';
 
@@ -58,7 +56,8 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isTypeImport: true,
       moduleSpecifier: './two/d',
       resolvedModuleType: 'firstPartyCode',
-      resolvedModulePath: FILE_D_DECLARATION,
+      resolvedModulePath: FILE_D,
+      resolvedDeclarationPath: FILE_D_DECLARATION,
     },
     {
       type: 'singleImport',
@@ -68,6 +67,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       moduleSpecifier: './two/d',
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath: FILE_D,
+      resolvedDeclarationPath: FILE_D_DECLARATION,
     },
     {
       type: 'singleImport',
@@ -85,7 +85,8 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isTypeImport: true,
       moduleSpecifier: './two/f',
       resolvedModuleType: 'firstPartyCode',
-      resolvedModulePath: FILE_F_DECLARATION,
+      resolvedModulePath: FILE_F,
+      resolvedDeclarationPath: FILE_F_DECLARATION,
     },
     {
       type: 'singleImport',
@@ -95,6 +96,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       moduleSpecifier: './two/f',
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath: FILE_F,
+      resolvedDeclarationPath: FILE_F_DECLARATION,
     },
     {
       type: 'singleImport',
@@ -152,8 +154,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       resolvedModulePath: undefined,
     },
   ],
-  // Type-only namespace imports and star re-exports resolve to the declaration
-  // file beside a JS file, the same as type-only named imports do
+  // Every statement reads the declaration file beside a JS file
   barrelImports: [
     {
       type: 'barrelImport',
@@ -161,7 +162,8 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isTypeImport: true,
       moduleSpecifier: './two/d',
       resolvedModuleType: 'firstPartyCode',
-      resolvedModulePath: FILE_D_DECLARATION,
+      resolvedModulePath: FILE_D,
+      resolvedDeclarationPath: FILE_D_DECLARATION,
     },
     {
       type: 'barrelImport',
@@ -170,6 +172,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       moduleSpecifier: './two/d',
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath: FILE_D,
+      resolvedDeclarationPath: FILE_D_DECLARATION,
     },
   ],
   dynamicImports: [],
@@ -184,7 +187,8 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isExternallyImported: false,
       moduleSpecifier: './two/f',
       resolvedModuleType: 'firstPartyCode',
-      resolvedModulePath: FILE_F_DECLARATION,
+      resolvedModulePath: FILE_F,
+      resolvedDeclarationPath: FILE_F_DECLARATION,
     },
     {
       type: 'barrelReexport',
@@ -195,6 +199,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       moduleSpecifier: './two/f',
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath: FILE_F,
+      resolvedDeclarationPath: FILE_F_DECLARATION,
     },
   ],
 };
@@ -413,7 +418,7 @@ function makeBaseInfo() {
     packageRootDir: TEST_PACKAGE_DIR,
     packageName: 'test',
     // This takes in the already formatted version, hence why we join() here
-    wildcardAliases: { '@/': TEST_PACKAGE_DIR },
+    wildcardAliases: { '@/': TEST_PACKAGE_DIR + sep },
     fixedAliases: {
       '@alias': join(TEST_PACKAGE_DIR, 'one/b.ts'),
       // Points at a file in a default-ignored dot-folder
@@ -434,7 +439,6 @@ it('Computes resolved into', () => {
 
 it('Adds and updates resolved info for files', () => {
   const baseInfo = makeBaseInfo();
-  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   // Add a new code file that imports from FILE_B
   addBaseInfoForFile(
@@ -446,8 +450,9 @@ it('Adds and updates resolved info for files', () => {
     },
     baseInfo
   );
-  computeFolderTree(baseInfo);
-  addResolvedInfoForFile(NEW_FILE_PATH, baseInfo, resolvedInfo);
+  const NEW_JSON_PATH = join(TEST_PACKAGE_DIR, 'newData.json');
+  baseInfo.files.set(NEW_JSON_PATH, { fileType: 'other' });
+  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   expect(resolvedInfo).toMatchResolvedSpec({
     ...EXPECTED,
@@ -481,13 +486,10 @@ it('Adds and updates resolved info for files', () => {
       singleReexports: [],
       barrelReexports: [],
     },
+    [NEW_JSON_PATH]: {
+      fileType: 'other',
+    },
   });
-
-  // Adding a non-code file goes through the else branch of addResolvedInfoForFile
-  const NEW_JSON_PATH = join(TEST_PACKAGE_DIR, 'newData.json');
-  baseInfo.files.set(NEW_JSON_PATH, { fileType: 'other' });
-  addResolvedInfoForFile(NEW_JSON_PATH, baseInfo, resolvedInfo);
-  expect(resolvedInfo.files.get(NEW_JSON_PATH)).toEqual({ fileType: 'other' });
 
   // Update the code file to have a different import
   updateBaseInfoForFile(
@@ -541,7 +543,6 @@ it('Adds and updates resolved info for files', () => {
 
 it('Gives every import a resolved entry, including empty and non-literal specifiers', () => {
   const baseInfo = makeBaseInfo();
-  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   // Every base entry must get a resolved counterpart so that the three phases
   // stay index-aligned; the range-only cache patch in module.ts depends on
@@ -565,8 +566,7 @@ console.log(x, y, load);`,
     },
     baseInfo
   );
-  computeFolderTree(baseInfo);
-  addResolvedInfoForFile(NEW_FILE_PATH, baseInfo, resolvedInfo);
+  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   expect(resolvedInfo).toMatchResolvedSpec({
     ...EXPECTED,
@@ -620,25 +620,8 @@ console.log(x, y, load);`,
   });
 });
 
-it('deleteResolvedInfoForFile recomputes files that import the deleted file', () => {
-  const baseInfo = makeBaseInfo();
-  const resolvedInfo = computeResolvedInfo(baseInfo);
-
-  // Delete FILE_B which is imported by FILE_A. Production code calls
-  // deleteResolvedInfoForFile before deleteBaseInfoForFile so that baseInfo
-  // still contains the entry needed for the initial lookup.
-  deleteResolvedInfoForFile(FILE_B, baseInfo, resolvedInfo);
-
-  // FILE_B must be gone from resolved info
-  expect(resolvedInfo.files.has(FILE_B)).toBe(false);
-
-  // FILE_A imported FILE_B, so getFileReferences found it and recomputed it
-  expect(resolvedInfo.files.has(FILE_A)).toBe(true);
-});
-
 it('Resolves Vite-style imports with query strings', () => {
   const baseInfo = makeBaseInfo();
-  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   addBaseInfoForFile(
     {
@@ -649,8 +632,7 @@ it('Resolves Vite-style imports with query strings', () => {
     },
     baseInfo
   );
-  computeFolderTree(baseInfo);
-  addResolvedInfoForFile(NEW_FILE_PATH, baseInfo, resolvedInfo);
+  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   expect(resolvedInfo).toMatchResolvedSpec({
     ...EXPECTED,
@@ -680,15 +662,14 @@ it('Resolves Vite-style imports with query strings', () => {
 });
 
 it('Resolves an extensionless import when one code file shares a basename with a non-code file', () => {
-  // This exercises the `default` case in findFileWithExtension: two files with
-  // the same basename but extensions that aren't a .js/.d.ts pair.  The
-  // resolver should pick the single code file.
+  // Two files with the same basename, only one of which is code. The code
+  // file is a candidate and the other is not, so the resolver picks the code
+  // file without calling the specifier ambiguous.
   const SHARED_TS = join(TEST_PACKAGE_DIR, 'sharedName.ts');
   const SHARED_JSON = join(TEST_PACKAGE_DIR, 'sharedName.json');
   const CONSUMER_PATH = join(TEST_PACKAGE_DIR, 'consumer.ts');
 
   const baseInfo = makeBaseInfo();
-  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   addBaseInfoForFile(
     {
@@ -709,11 +690,33 @@ it('Resolves an extensionless import when one code file shares a basename with a
     },
     baseInfo
   );
-  computeFolderTree(baseInfo);
-  addResolvedInfoForFile(CONSUMER_PATH, baseInfo, resolvedInfo);
+  const resolvedInfo = computeResolvedInfo(baseInfo);
 
   expect(resolvedInfo).toMatchResolvedSpec({
     ...EXPECTED,
+    [SHARED_TS]: {
+      fileType: 'code',
+      entryPointSpecifier: undefined,
+      isExternallyImported: false,
+      exports: [
+        {
+          type: 'export',
+          exportName: 'x',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: false,
+        },
+      ],
+      singleImports: [],
+      barrelImports: [],
+      dynamicImports: [],
+      sideEffectImports: [],
+      singleReexports: [],
+      barrelReexports: [],
+    },
+    [SHARED_JSON]: {
+      fileType: 'other',
+    },
     [CONSUMER_PATH]: {
       fileType: 'code',
       entryPointSpecifier: undefined,
@@ -736,5 +739,349 @@ it('Resolves an extensionless import when one code file shares a basename with a
       singleReexports: [],
       barrelReexports: [],
     },
+  });
+});
+
+// The tests below lay out in-memory files in a folder of their own, resolve a
+// single statement against them, and describe the result relative to that
+// folder: `x.ts`, `x.js + x.d.ts` for a module and the declaration it reads,
+// or `unresolved`.
+const LAYOUT_DIR = join(TEST_PACKAGE_DIR, 'layout');
+
+function resolveStatement(
+  layout: string[],
+  statement: string,
+  {
+    consumer = 'consumer.ts',
+    fixedAliases = {},
+    wildcardAliases = {},
+  }: {
+    consumer?: string;
+    fixedAliases?: Record<string, string>;
+    wildcardAliases?: Record<string, string>;
+  } = {}
+) {
+  const baseInfo = makeBaseInfo();
+  Object.assign(baseInfo.fixedAliases, fixedAliases);
+  Object.assign(baseInfo.wildcardAliases, wildcardAliases);
+  for (const file of layout) {
+    const filePath = join(LAYOUT_DIR, file);
+    if (isCodeFile(filePath)) {
+      addBaseInfoForFile(
+        {
+          filePath,
+          fileContents: '',
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    } else {
+      baseInfo.files.set(filePath, { fileType: 'other' });
+    }
+  }
+  const consumerPath = join(LAYOUT_DIR, consumer);
+  addBaseInfoForFile(
+    {
+      filePath: consumerPath,
+      fileContents: statement,
+      getEntryPointSpecifier: () => undefined,
+      isExternallyImportedCheck: () => false,
+    },
+    baseInfo
+  );
+
+  const fileDetails = computeResolvedInfo(baseInfo).files.get(consumerPath);
+  if (fileDetails?.fileType !== 'code') {
+    throw new Error('The consumer should be a code file');
+  }
+  const [entry, ...rest] = [
+    ...fileDetails.singleImports,
+    ...fileDetails.barrelImports,
+    ...fileDetails.dynamicImports,
+    ...fileDetails.sideEffectImports,
+    ...fileDetails.singleReexports,
+    ...fileDetails.barrelReexports,
+  ];
+  if (rest.length) {
+    throw new Error('Each statement should produce exactly one entry');
+  }
+  if (!entry.resolvedModulePath) {
+    return 'unresolved';
+  }
+  const modulePath = relative(LAYOUT_DIR, entry.resolvedModulePath);
+  return entry.resolvedDeclarationPath
+    ? `${modulePath} + ${relative(LAYOUT_DIR, entry.resolvedDeclarationPath)}`
+    : modulePath;
+}
+
+describe('SUBSTITUTE: a name written with a JavaScript extension', () => {
+  it.each([
+    // Each row's candidates, in order
+    [['x.ts'], './x.js', 'x.ts'],
+    [['x.tsx'], './x.js', 'x.tsx'],
+    [['x.js'], './x.js', 'x.js'],
+    [['x.jsx'], './x.js', 'x.jsx'],
+    [['x.ts', 'x.tsx'], './x.js', 'x.ts'],
+    [['x.tsx', 'x.ts'], './x.jsx', 'x.tsx'],
+    [['x.ts'], './x.jsx', 'x.ts'],
+    [['x.js'], './x.jsx', 'x.js'],
+    [['x.mts'], './x.mjs', 'x.mts'],
+    [['x.mjs'], './x.mjs', 'x.mjs'],
+    [['x.cts'], './x.cjs', 'x.cts'],
+    [['x.cjs'], './x.cjs', 'x.cjs'],
+    // A TypeScript sibling wins over the written file
+    [['x.js', 'x.ts'], './x.js', 'x.ts'],
+    [['x.jsx', 'x.tsx'], './x.jsx', 'x.tsx'],
+    [['x.mjs', 'x.mts'], './x.mjs', 'x.mts'],
+    [['x.cjs', 'x.cts'], './x.cjs', 'x.cts'],
+    // A declaration stands in when there is no implementation
+    [['x.d.ts'], './x.js', 'x.d.ts'],
+    [['x.d.ts'], './x.jsx', 'x.d.ts'],
+    [['x.d.mts'], './x.mjs', 'x.d.mts'],
+    [['x.d.cts'], './x.cjs', 'x.d.cts'],
+    // Each flavor finds its own source, and the two never compete
+    [['dual.mts', 'dual.cts'], './dual.mjs', 'dual.mts'],
+    [['dual.mts', 'dual.cts'], './dual.cjs', 'dual.cts'],
+    // A failed substitution falls through to IMPLICIT with the whole name
+    [['x.js.ts'], './x.js', 'x.js.ts'],
+    [['x.js/index.ts'], './x.js', 'x.js/index.ts'],
+  ])('%j: %s resolves to %s', (layout, specifier, expected) => {
+    expect(resolveStatement(layout, `import '${specifier}';`)).toBe(expected);
+  });
+});
+
+describe('EXACT: any other name', () => {
+  it.each([
+    [['styles.css'], './styles.css', 'styles.css'],
+    [['x.ts'], './x.ts', 'x.ts'],
+    // A dotted name with no file of that name falls through to IMPLICIT
+    [['user.service.ts'], './user.service', 'user.service.ts'],
+    [['styles.css.ts'], './styles.css', 'styles.css.ts'],
+    [['types.d.ts'], './types.d', 'types.d.ts'],
+  ])('%j: %s resolves to %s', (layout, specifier, expected) => {
+    expect(resolveStatement(layout, `import '${specifier}';`)).toBe(expected);
+  });
+});
+
+describe('IMPLICIT: a name with no extension', () => {
+  it.each([
+    // Competing code files resolve by the extension order
+    [['bar.ts', 'bar.tsx'], './bar', 'bar.ts'],
+    [['foo.ts', 'foo.js'], './foo', 'foo.ts'],
+    [['foo.js', 'foo.mts'], './foo', 'foo.js'],
+    [['foo.mjs'], './foo', 'foo.mjs'],
+    [['foo.cjs'], './foo', 'foo.cjs'],
+    // A declaration alone
+    [['types.d.ts'], './types', 'types.d.ts'],
+    // TypeScript's candidates, the declaration included, come before the
+    // extensions only bundlers try
+    [['x.cjs', 'x.d.ts'], './x', 'x.d.ts'],
+    [['x.mjs', 'x.d.ts'], './x', 'x.d.ts'],
+    [['x.mts', 'x.d.ts'], './x', 'x.d.ts'],
+    // The non-code extensions some tool tries without them being written,
+    // after every code file and declaration
+    [['data.json'], './data', 'data.json'],
+    [['styles.css'], './styles', 'styles.css'],
+    [['mod.wasm'], './mod', 'mod.wasm'],
+    [['addon.node'], './addon', 'addon.node'],
+    [['data.json', 'data.css'], './data', 'data.json'],
+    [['data.ts', 'data.json'], './data', 'data.ts'],
+    // Any other file that shares the stem is never a candidate, so a folder's
+    // index wins over it however many there are
+    [['icons.svg', 'icons/index.ts'], './icons', 'icons/index.ts'],
+    [['icons.svg', 'icons.png', 'icons/index.ts'], './icons', 'icons/index.ts'],
+    // A folder's index file, after any file with that name
+    [['dir/index.ts'], './dir', 'dir/index.ts'],
+    [['foo.ts', 'foo/index.ts'], './foo', 'foo.ts'],
+  ])('%j: %s resolves to %s', (layout, specifier, expected) => {
+    expect(resolveStatement(layout, `import '${specifier}';`)).toBe(expected);
+  });
+});
+
+describe('A specifier that names a folder', () => {
+  // A trailing `/`, `.` or `..` names the folder's index, even beside a file
+  // of the same name, and never falls back to that file
+  it.each([
+    ['utils/sub/consumer.ts', '..', 'utils/index.ts'],
+    ['utils/consumer.ts', '.', 'utils/index.ts'],
+    ['consumer.ts', './utils/', 'utils/index.ts'],
+    ['consumer.ts', './utils/.', 'utils/index.ts'],
+  ])('%s: %s resolves to %s', (consumer, specifier, expected) => {
+    expect(
+      resolveStatement(
+        ['utils.ts', 'utils/index.ts'],
+        `import '${specifier}';`,
+        {
+          consumer,
+        }
+      )
+    ).toBe(expected);
+  });
+
+  it('is unresolved when the folder has no index', () => {
+    expect(resolveStatement(['utils.ts'], `import './utils/';`)).toBe(
+      'unresolved'
+    );
+  });
+});
+
+describe('Names of Object.prototype members', () => {
+  it.each([
+    [['constructor.ts'], './constructor', 'constructor.ts'],
+    [['valueOf.ts'], './valueOf.js', 'valueOf.ts'],
+    [['toString.json'], './toString', 'toString.json'],
+    [['constructor/index.ts'], './constructor', 'constructor/index.ts'],
+    [['x.ts'], './__proto__/x', 'unresolved'],
+    [['x.ts'], './hasOwnProperty', 'unresolved'],
+  ])('%j: %s resolves to %s', (layout, specifier, expected) => {
+    expect(resolveStatement(layout, `import '${specifier}';`)).toBe(expected);
+  });
+});
+
+describe('Unresolved', () => {
+  it.each([
+    // A written JavaScript extension never names a folder's index
+    [['dir/index.ts'], './dir.js'],
+    // Each flavor only ever names its own module format
+    [['x.ts'], './x.mjs'],
+    [['x.mts'], './x.js'],
+    [['x.mts'], './x.jsx'],
+    [['x.mts'], './x.cjs'],
+    [['x.cts'], './x.js'],
+    [['x.mjs'], './x.js'],
+    [['x.cjs'], './x.js'],
+    // A name with an extension never names a file that only shares its stem
+    [['x.css'], './x.js'],
+    // A name with no extension never names a non-code file outside the list
+    [['logo.svg'], './logo'],
+    [['logo.svg', 'logo.png'], './logo'],
+    // Nor a `.cts` file, which no tool tries without it being written
+    [['foo.cts'], './foo'],
+    // A path that leaves the package names nothing the package holds
+    [[], '../../outside.js'],
+  ])('%j: %s', (layout, specifier) => {
+    expect(resolveStatement(layout, `import '${specifier}';`)).toBe(
+      'unresolved'
+    );
+  });
+});
+
+describe('COMPLEMENT: a JavaScript module with a sibling declaration', () => {
+  const PAIRS = [
+    ['x.js', 'x.d.ts', './x.js'],
+    ['x.jsx', 'x.d.ts', './x.jsx'],
+    ['x.mjs', 'x.d.mts', './x.mjs'],
+    ['x.cjs', 'x.d.cts', './x.cjs'],
+  ];
+
+  describe.each(PAIRS)('%s + %s', (implementation, declaration, written) => {
+    const layout = [implementation, declaration];
+    const pair = `${implementation} + ${declaration}`;
+
+    it.each([written, './x'])('every statement reads both for %s', (spec) => {
+      for (const statement of [
+        `import { A } from '${spec}';`,
+        `import type { A } from '${spec}';`,
+        `import * as A from '${spec}';`,
+        `import type * as A from '${spec}';`,
+        `void import('${spec}');`,
+        `import '${spec}';`,
+        `export { A } from '${spec}';`,
+        `export type { A } from '${spec}';`,
+        `export * from '${spec}';`,
+        `export type * from '${spec}';`,
+        `export * as A from '${spec}';`,
+      ]) {
+        expect(resolveStatement(layout, statement)).toBe(pair);
+      }
+    });
+
+    it('reads both for any import written in a declaration file', () => {
+      expect(
+        resolveStatement(layout, `import { A } from '${written}';`, {
+          consumer: 'consumer.d.ts',
+        })
+      ).toBe(pair);
+    });
+  });
+
+  it('never pairs a TypeScript file with a declaration', () => {
+    const layout = ['x.ts', 'x.d.ts'];
+    expect(resolveStatement(layout, `import type { A } from './x';`)).toBe(
+      'x.ts'
+    );
+    expect(resolveStatement(layout, `import type { A } from './x.js';`)).toBe(
+      'x.ts'
+    );
+    expect(resolveStatement(layout, `import { A } from './x';`)).toBe('x.ts');
+  });
+});
+
+describe('Wildcard aliases', () => {
+  // The wildcard is a string substitution, as in TypeScript's `paths`, so the
+  // target need not be a folder
+  it.each([
+    [
+      { 'lib-': join(LAYOUT_DIR, 'lib-') },
+      ['lib-foo.ts'],
+      'lib-foo',
+      'lib-foo.ts',
+    ],
+    [
+      { 'lib-': join(LAYOUT_DIR, 'lib-') },
+      ['lib-/foo.ts'],
+      'lib-foo',
+      'unresolved',
+    ],
+    [{ '~': LAYOUT_DIR + sep }, ['foo.ts'], '~foo', 'foo.ts'],
+    [
+      { 'icons/': join(LAYOUT_DIR, 'icon-') },
+      ['icon-home.ts'],
+      'icons/home',
+      'icon-home.ts',
+    ],
+  ])(
+    '%j with %j: %s resolves to %s',
+    (wildcardAliases, layout, specifier, expected) => {
+      expect(
+        resolveStatement(layout, `import '${specifier}';`, { wildcardAliases })
+      ).toBe(expected);
+    }
+  );
+});
+
+describe('Fixed aliases', () => {
+  it('reads the declaration through an alias to a pair', () => {
+    const fixedAliases = { '@pair': join(LAYOUT_DIR, 'x.js') };
+    const layout = ['x.js', 'x.d.ts'];
+    expect(
+      resolveStatement(layout, `import { A } from '@pair';`, { fixedAliases })
+    ).toBe('x.js + x.d.ts');
+  });
+
+  // Settings store an alias as written, so its target resolves the same way
+  // an import's path does, against the files analyzed at that moment
+  it.each([
+    ['x.js', ['x.ts'], 'x.ts'],
+    ['x.js', ['x.js', 'x.ts'], 'x.ts'],
+    ['types', ['types.d.ts'], 'types.d.ts'],
+    ['utils', ['utils.ts', 'utils/index.ts'], 'utils.ts'],
+    ['utils', ['utils/index.ts'], 'utils/index.ts'],
+    ['data', ['data.json'], 'data.json'],
+  ])('an alias to %s with %j resolves to %s', (target, layout, expected) => {
+    expect(
+      resolveStatement(layout, `import '@alias';`, {
+        fixedAliases: { '@alias': join(LAYOUT_DIR, target) },
+      })
+    ).toBe(expected);
+  });
+
+  it('resolves an alias to the package root to its index file', () => {
+    expect(
+      resolveStatement([], `import '@root';`, {
+        fixedAliases: { '@root': TEST_PACKAGE_DIR },
+      })
+    ).toBe(relative(LAYOUT_DIR, FILE_INDEX));
   });
 });

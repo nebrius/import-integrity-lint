@@ -4,6 +4,7 @@ import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
+import { findModuleFile } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
@@ -107,7 +108,7 @@ export const preferAliasImports = createRule<
       return {};
     }
 
-    const { fileInfo, packageSettings } = esmInfo;
+    const { fileInfo, packageInfo, packageSettings } = esmInfo;
     /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
@@ -130,6 +131,19 @@ export const preferAliasImports = createRule<
 
     // Pre-compute the current file's "home alias" for relative-if-local mode
     const homeAlias = findBestWildcardAlias(context.filename, wildcardAliases);
+
+    // The file each fixed alias names. Aliases are stored as written, so each
+    // is resolved against the package's files the same way an import through
+    // it is. The first alias for a file wins.
+    const fixedAliasByFile = new Map<string, string>();
+    for (const [alias, path] of Object.entries(fixedAliases)) {
+      const file = findModuleFile(path, (candidate) =>
+        packageInfo.files.has(candidate)
+      );
+      if (file !== undefined && !fixedAliasByFile.has(file)) {
+        fixedAliasByFile.set(file, alias);
+      }
+    }
 
     for (const importEntry of [
       ...fileInfo.singleImports,
@@ -156,18 +170,10 @@ export const preferAliasImports = createRule<
 
         // Check fixed aliases first (exact resolvedModulePath match)
         const { resolvedModulePath } = importEntry;
-        let matchedAliasName: string | undefined;
+        const matchedAliasName =
+          resolvedModulePath && fixedAliasByFile.get(resolvedModulePath);
         let matchedAliasSymbol: string | undefined;
         let matchedAliasPath: string | undefined;
-
-        if (resolvedModulePath) {
-          for (const [alias, path] of Object.entries(fixedAliases)) {
-            if (resolvedModulePath === path) {
-              matchedAliasName = alias;
-              break;
-            }
-          }
-        }
 
         // Check wildcard aliases
         if (!matchedAliasName && resolvedModulePath) {

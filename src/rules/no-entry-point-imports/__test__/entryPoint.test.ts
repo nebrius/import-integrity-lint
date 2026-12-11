@@ -17,6 +17,24 @@ const FILE_B_CONTENTS = readFileSync(FILE_B, 'utf-8');
 const FILE_C_CONTENTS = readFileSync(FILE_C, 'utf-8');
 const FILE_E_CONTENTS = readFileSync(FILE_E, 'utf-8');
 
+// api.js is an entry point with a sibling declaration, api.d.ts. Each of these
+// files imports a type that exists only in the declaration.
+const API_ENTRY_POINT_SETTINGS = {
+  'import-integrity': {
+    packageRootDir: TEST_PACKAGE_DIR,
+    mode: 'fix',
+    entryPointFiles: { '.': './api.js' },
+  },
+};
+const TYPE_CONSUMERS = [
+  'type-consumer.ts',
+  'type-namespace-consumer.ts',
+  'type-reexport-consumer.ts',
+].map((file) => {
+  const filename = join(TEST_PACKAGE_DIR, file);
+  return { filename, code: readFileSync(filename, 'utf-8') };
+});
+
 const FILE_A_ENTRY_POINT = getRelativePathFromRoot(TEST_PACKAGE_DIR, FILE_A);
 
 const ruleTester = new RuleTester({
@@ -37,6 +55,13 @@ beforeEach(() => {
 
 ruleTester.run('no-entry-point-imports', noEntryPointImports, {
   valid: [
+    ...TYPE_CONSUMERS.map(({ filename, code }) => ({
+      code,
+      filename,
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+    })),
     {
       code: FILE_B_CONTENTS,
       filename: FILE_B,
@@ -60,6 +85,14 @@ ruleTester.run('no-entry-point-imports', noEntryPointImports, {
     },
   ],
   invalid: [
+    // The entry point is the module, so a type import that reads the module's
+    // declaration still imports from the entry point
+    ...TYPE_CONSUMERS.map(({ filename, code }) => ({
+      code,
+      filename,
+      errors: [{ messageId: 'noEntryPointImports' as const }],
+      settings: API_ENTRY_POINT_SETTINGS,
+    })),
     {
       code: FILE_B_CONTENTS,
       filename: FILE_B,

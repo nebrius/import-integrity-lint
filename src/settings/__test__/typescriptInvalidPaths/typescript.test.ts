@@ -49,7 +49,8 @@ it('Skips tsconfig paths entries that do not resolve to anything on disk', () =>
     testFilePatterns: [],
     wildcardAliases: {},
     fixedAliases: {
-      '@valid': FILE_A,
+      // Stored as written. The resolver turns it into a file
+      '@valid': join(TEST_PACKAGE_DIR, 'src', 'a'),
     },
   };
   expect(packageSettings).toEqual(expected);

@@ -1,8 +1,12 @@
 import { join } from 'node:path';
 
 import type { StrippedAnalyzedFileDetails } from '../../../../__test__/util.js';
+import type { BasePackageInfo } from '../../../../types/base.js';
 import { computeAnalyzedInfo } from '../../../computeAnalyzedInfo.js';
-import { computeBaseInfo } from '../../../computeBaseInfo.js';
+import {
+  addBaseInfoForFile,
+  computeBaseInfo,
+} from '../../../computeBaseInfo.js';
 import { computeResolvedInfo } from '../../../computeResolvedInfo.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project', 'default');
@@ -2038,4 +2042,184 @@ it('Records barrel reachability precisely, including re-export statements along 
     )
   );
   expect(info).toMatchAnalyzedSpec(EXPECTED_BARREL_REACHABILITY);
+});
+
+// A JavaScript module with a sibling declaration is one module split across
+// two files: code in `x.js`, types in `x.d.ts`. These tests build the package
+// in memory, so the folder needn't exist.
+describe('A JavaScript module with a sibling declaration', () => {
+  const PAIR_DIR = join(import.meta.dirname, 'project', 'pairs');
+  const JS = join(PAIR_DIR, 'x.js');
+  const DTS = join(PAIR_DIR, 'x.d.ts');
+
+  function analyze(sources: Record<string, string>) {
+    const baseInfo: BasePackageInfo = {
+      files: new Map(),
+      packageName: 'pairs',
+      packageRootDir: PAIR_DIR,
+      fixedAliases: {},
+      wildcardAliases: {},
+      availableThirdPartyDependencies: new Map(),
+    };
+    for (const [file, fileContents] of Object.entries({
+      'x.js': `export class Foo {}\nexport const onlyJs = 1;`,
+      'x.d.ts': `export declare class Foo {}\nexport type Bar = string;`,
+      ...sources,
+    })) {
+      addBaseInfoForFile(
+        {
+          filePath: join(PAIR_DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const info = computeAnalyzedInfo(computeResolvedInfo(baseInfo));
+
+    function codeFile(filePath: string) {
+      const fileDetails = info.files.get(filePath);
+      if (fileDetails?.fileType !== 'code') {
+        throw new Error(`${filePath} should be a code file`);
+      }
+      return fileDetails;
+    }
+    return {
+      importOf: (file: string, alias: string) => {
+        const entry = codeFile(join(PAIR_DIR, file)).singleImports.find(
+          (i) => i.importAlias === alias
+        );
+        if (!entry) {
+          throw new Error(`No import ${alias} in ${file}`);
+        }
+        return entry;
+      },
+      exportOf: (filePath: string, name: string) => {
+        const entry = codeFile(filePath).exports.find(
+          (e) => e.exportName === name
+        );
+        if (!entry) {
+          throw new Error(`No export ${name} in ${filePath}`);
+        }
+        return entry;
+      },
+    };
+  }
+
+  it('finds a declaration-only type through a type import, reported as the module', () => {
+    const { importOf, exportOf } = analyze({
+      'consumer.ts': `import type { Bar } from './x.js';`,
+      'named.ts': `export type { Bar } from './x.js';`,
+      'star.ts': `export type * from './x.js';`,
+      'via-named.ts': `import type { Bar } from './named.js';`,
+      'via-star.ts': `import type { Bar } from './star.js';`,
+    });
+    for (const file of ['consumer.ts', 'via-named.ts', 'via-star.ts']) {
+      const entry = importOf(file, 'Bar');
+      expect(entry.rootModuleType).toBe('firstPartyCode');
+      expect(entry.rootModulePath).toBe(JS);
+      expect(entry.rootExportEntry).toBe(exportOf(DTS, 'Bar'));
+    }
+  });
+
+  it('finds a JavaScript export through a value import', () => {
+    const { importOf, exportOf } = analyze({
+      'consumer.ts': `import { onlyJs } from './x.js';`,
+    });
+    const entry = importOf('consumer.ts', 'onlyJs');
+    expect(entry.rootModulePath).toBe(JS);
+    expect(entry.rootExportEntry).toBe(exportOf(JS, 'onlyJs'));
+  });
+
+  it('finds a declaration-only type through a bare `export *`', () => {
+    const { importOf } = analyze({
+      'all.ts': `export * from './x.js';`,
+      'consumer.ts': `import type { Bar } from './all.js';`,
+    });
+    const entry = importOf('consumer.ts', 'Bar');
+    expect(entry.rootModuleType).toBe('firstPartyCode');
+    expect(entry.rootModulePath).toBe(JS);
+  });
+
+  it('finds a declaration-only type from an unmarked import in a declaration file', () => {
+    const { importOf } = analyze({
+      'other.d.ts': `import { Bar } from './x.js';\nexport type Baz = Bar;`,
+    });
+    const entry = importOf('other.d.ts', 'Bar');
+    expect(entry.rootModuleType).toBe('firstPartyCode');
+    expect(entry.rootModulePath).toBe(JS);
+  });
+
+  it('marks both files as used when a type import names an export of both', () => {
+    const { importOf, exportOf } = analyze({
+      'consumer.ts': `import type { Foo } from './x.js';`,
+    });
+    const entry = importOf('consumer.ts', 'Foo');
+    expect(exportOf(JS, 'Foo').importedBy.map((i) => i.importEntry)).toEqual([
+      entry,
+    ]);
+    expect(exportOf(DTS, 'Foo').importedBy.map((i) => i.importEntry)).toEqual([
+      entry,
+    ]);
+    expect(entry.rootExportEntry).toBe(exportOf(DTS, 'Foo'));
+  });
+
+  it('marks both files as used for a type namespace import', () => {
+    const { exportOf } = analyze({
+      'consumer.ts': `import type * as X from './x.js';`,
+    });
+    for (const [filePath, name] of [
+      [JS, 'Foo'],
+      [JS, 'onlyJs'],
+      [DTS, 'Foo'],
+      [DTS, 'Bar'],
+    ]) {
+      expect(exportOf(filePath, name).barrelImportedBy).toHaveLength(1);
+    }
+  });
+
+  it('uses the JavaScript export when only the JavaScript file has the name', () => {
+    const { importOf, exportOf } = analyze({
+      'consumer.ts': `import type { onlyJs } from './x.js';`,
+    });
+    const entry = importOf('consumer.ts', 'onlyJs');
+    expect(entry.rootModulePath).toBe(JS);
+    expect(entry.rootExportEntry).toBe(exportOf(JS, 'onlyJs'));
+  });
+
+  it("follows the declaration's own reexports to the file that holds the export", () => {
+    const { importOf, exportOf } = analyze({
+      'x.d.ts': `export type { Bar } from './types.js';`,
+      'types.ts': `export type Bar = string;`,
+      'consumer.ts': `import type { Bar } from './x.js';`,
+    });
+    const entry = importOf('consumer.ts', 'Bar');
+    const TYPES = join(PAIR_DIR, 'types.ts');
+    expect(entry.rootModulePath).toBe(TYPES);
+    expect(entry.rootExportEntry).toBe(exportOf(TYPES, 'Bar'));
+  });
+
+  it('marks what the declaration re-exports for a value namespace import', () => {
+    // `ns.Deep` used only as a type: nothing names `Deep`, so only the
+    // declaration's namespace can reach it
+    const { exportOf } = analyze({
+      'x.d.ts': `export type { Deep } from './deep.js';`,
+      'deep.ts': `export type Deep = string;`,
+      'consumer.ts': `import * as ns from './x.js';\nlet deep: ns.Deep;`,
+    });
+    expect(
+      exportOf(join(PAIR_DIR, 'deep.ts'), 'Deep').barrelImportedBy
+    ).toHaveLength(1);
+  });
+
+  it('finds a declaration-only type through an unmarked import', () => {
+    // Every statement reads both files, so the `type` keyword isn't needed
+    const { importOf } = analyze({
+      'consumer.ts': `import { Bar } from './x.js';`,
+    });
+    const entry = importOf('consumer.ts', 'Bar');
+    expect(entry.rootModuleType).toBe('firstPartyCode');
+    expect(entry.rootModulePath).toBe(JS);
+  });
 });

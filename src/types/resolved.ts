@@ -19,6 +19,7 @@ export type Resolved =
       // an Omit (aka what we do in tests) causes `resolvedModulePath` to never
       // be an allowed property. So we set this as optional+undefined to help.
       resolvedModulePath?: undefined;
+      resolvedDeclarationPath?: undefined;
     }
   | {
       resolvedModuleType: 'thirdParty';
@@ -27,12 +28,13 @@ export type Resolved =
       // an Omit (aka what we do in tests) causes `resolvedModulePath` to never
       // be an allowed property. So we set this as optional+undefined to help.
       resolvedModulePath?: undefined;
+      resolvedDeclarationPath?: undefined;
     }
   | {
       resolvedModuleType: 'firstPartyCode';
 
       /**
-       * The absolute path of the file that the import/reexport points to. For
+       * The absolute path of the module that the import/reexport points to. For
        * the statement in a file at `/Users/bryan/myProject/src/foo.ts`:
        *
        * ```
@@ -40,8 +42,22 @@ export type Resolved =
        * ```
        *
        * then `resolvedModulePath` is `/Users/bryan/myProject/src/bar/index.ts`
+       *
+       * When the module is a JavaScript file with a sibling declaration file,
+       * this is always the JavaScript file, since that is the module that runs
+       * and the one aliases, restrictions, and entry points name. See
+       * `resolvedDeclarationPath` for where the statement may read names.
        */
       resolvedModulePath: string;
+
+      /**
+       * The absolute path of the declaration file that describes the module,
+       * when the module is a JavaScript file with a sibling declaration (e.g.
+       * `bar.d.ts` beside `bar.js`). The two are one module split across two
+       * files, so every statement that reaches the module reads names from
+       * both.
+       */
+      resolvedDeclarationPath?: string;
     }
   | {
       resolvedModuleType: 'firstPartyOther';
@@ -67,6 +83,10 @@ export type Resolved =
        * `moduleSpecifier` is defined.
        */
       resolvedModulePath: string | undefined;
+
+      // Only a code module can have a declaration file. Declared for the same
+      // reason as `resolvedModulePath` on the builtin and third party variants.
+      resolvedDeclarationPath?: undefined;
     };
 
 /* Imports */

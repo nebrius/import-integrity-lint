@@ -10,6 +10,8 @@ const FILE_A = join(TEST_PACKAGE_DIR, 'a.ts');
 const FILE_B = join(TEST_PACKAGE_DIR, 'b.ts');
 const FILE_C_TEST = join(TEST_PACKAGE_DIR, '__custom_test__', 'c-test.ts');
 const FILE_D_DTS = join(TEST_PACKAGE_DIR, 'd.d.ts');
+// Imported only by a test, and skipped like any declaration file
+const FILE_DECLARED_DMTS = join(TEST_PACKAGE_DIR, 'declared.d.mts');
 const FILE_E = join(TEST_PACKAGE_DIR, 'e.ts');
 const FILE_G = join(TEST_PACKAGE_DIR, 'g.ts');
 const FILE_H = join(TEST_PACKAGE_DIR, 'h.ts');
@@ -39,6 +41,7 @@ const ruleTester = new RuleTester({
       projectService: {
         allowDefaultProject: [
           '*.ts*',
+          '*.d.mts',
           '__custom_test__/*.ts*',
           '__test__/*.ts*',
           'test/*.ts*',
@@ -83,6 +86,16 @@ export const a2 = 10;
     {
       code: readFileSync(FILE_D_DTS, 'utf8'),
       filename: FILE_D_DTS,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: readFileSync(FILE_DECLARED_DMTS, 'utf8'),
+      filename: FILE_DECLARED_DMTS,
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

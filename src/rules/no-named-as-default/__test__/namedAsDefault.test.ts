@@ -18,6 +18,8 @@ const ruleTester = new RuleTester({
   },
 });
 
+// pair.js has a sibling declaration, pair.d.ts, which also declares the
+// interface `Options`. Every import of the pair reads both files.
 ruleTester.run('no-named-as-default', noNamedAsDefault, {
   valid: [
     {
@@ -34,6 +36,50 @@ import bDefault from './b';`,
   ],
 
   invalid: [
+    {
+      code: `import Options from './pair.js';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noNamedAsDefault' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import type Options from './pair.js';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noNamedAsDefault' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import type value from './pair.js';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noNamedAsDefault' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import value from './pair.js';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noNamedAsDefault' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `import { b as alias } from './b';
 import b from './b';`,
