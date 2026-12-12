@@ -16,7 +16,7 @@ Import Integrity rules are grouped by the kind of import/export issue they detec
 
 ## Correctness
 
-These rules detect dead code, unresolvable imports, and other forms of broken or unused import/export relationships.
+These rules detect dead code, unresolvable imports, undeclared dependencies, and other forms of broken or unused import/export relationships.
 
 | Rule                                                                       | Recommended | Fixable |
 | -------------------------------------------------------------------------- | ----------- | ------- |
@@ -24,17 +24,18 @@ These rules detect dead code, unresolvable imports, and other forms of broken or
 | [import-integrity/no-unused-exports](./no-unused-exports/)                 | ☑️          |         |
 | [import-integrity/no-unused-package-exports](./no-unused-package-exports/) | 🧰          |         |
 | [import-integrity/no-unresolved-imports](./no-unresolved-imports/)         | ☑️          |         |
+| [import-integrity/no-unlisted-dependencies](./no-unlisted-dependencies/)   | ☑️          |         |
 
 ## Boundaries
 
 These rules enforce boundaries between different parts of your codebase.
 
-| Rule                                                                      | Recommended | Fixable |
-| ------------------------------------------------------------------------- | ----------- | ------- |
-| [import-integrity/no-test-only-imports](./no-test-only-imports/)          | ☑️          |         |
-| [import-integrity/no-test-imports-in-prod](./no-test-imports-in-prod/)    | ☑️          |         |
-| [import-integrity/no-restricted-imports](./no-restricted-imports/) \*     |             |         |
-| [import-integrity/no-node-builtins](./no-node-builtins/) \*\*             |             |         |
+| Rule                                                                   | Recommended | Fixable |
+| ---------------------------------------------------------------------- | ----------- | ------- |
+| [import-integrity/no-test-only-imports](./no-test-only-imports/)       | ☑️          |         |
+| [import-integrity/no-test-imports-in-prod](./no-test-imports-in-prod/) | ☑️          |         |
+| [import-integrity/no-restricted-imports](./no-restricted-imports/) \*  |             |         |
+| [import-integrity/no-node-builtins](./no-node-builtins/) \*\*          |             |         |
 
 \* `no-restricted-imports` requires rule-specific options, so it isn't enabled by default.
 \*\* `no-node-builtins` is intended for non-Node.js environments (browsers, edge compute, etc.); it shouldn't be enabled in Node.js projects.
@@ -59,4 +60,3 @@ These rules prevent import/export patterns that are prone to easy-to-miss proble
 | [import-integrity/no-external-barrel-reexports](./no-external-barrel-reexports/)     | ☑️          |         |
 | [import-integrity/no-named-as-default](./no-named-as-default/)                       | ☑️          |         |
 | [import-integrity/no-unnamed-entry-point-exports](./no-unnamed-entry-point-exports/) | ☑️          |         |
-

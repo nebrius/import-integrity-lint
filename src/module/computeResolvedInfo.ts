@@ -1,4 +1,3 @@
-import { builtinModules } from 'node:module';
 import { dirname, resolve } from 'node:path';
 
 import type { BaseCodeFileDetails, BasePackageInfo } from '../types/base.js';
@@ -12,7 +11,10 @@ import { getAliasTarget } from '../util/alias.js';
 import {
   findModuleFile,
   getDeclarationPathFor,
+  hasSpecifierPrefix,
   isCodeFile,
+  isNodeBuiltinSpecifier,
+  isUrlSpecifier,
 } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
 import { isListedDependency } from '../util/files.js';
@@ -100,14 +102,6 @@ function resolveFile(
   };
 }
 
-const formattedBuiltinModules = builtinModules.filter(
-  (m) => !m.startsWith('_')
-);
-for (let i = formattedBuiltinModules.length - 1; i >= 0; i--) {
-  const builtinModule = formattedBuiltinModules[i];
-  formattedBuiltinModules.push(`node:${builtinModule}`);
-}
-
 /**
  * What resolution reads from a package. The base, resolved and analyzed
  * package infos all fit, so a rule can resolve a specifier it is about to
@@ -134,8 +128,10 @@ export function resolveModuleSpecifier(
     };
   }
 
-  // Check if this is a built-in module
-  if (formattedBuiltinModules.includes(moduleSpecifier)) {
+  // A module the runtime provides under a fixed name: one of Node's, or Bun's
+  // `bun`, which Bun's docs have projects use without listing. These are
+  // tested before aliases, so no alias can claim them.
+  if (isNodeBuiltinSpecifier(moduleSpecifier) || moduleSpecifier === 'bun') {
     return {
       resolvedModuleType: 'builtin',
     };
@@ -148,8 +144,15 @@ export function resolveModuleSpecifier(
     ? resolve(dirname(filePath), moduleSpecifier)
     : getAliasTarget(moduleSpecifier, packageInfo);
   if (firstPartyPath === undefined) {
+    // A specifier with a prefix that no alias claimed names a module a
+    // runtime or bundler plugin provides (`bun:test`, `astro:content`,
+    // `virtual:pwa-register`), since no package name can contain a colon. A
+    // URL (`http:`, `https:`, `file:` or `data:`) is third party.
     return {
-      resolvedModuleType: 'thirdParty',
+      resolvedModuleType:
+        hasSpecifierPrefix(moduleSpecifier) && !isUrlSpecifier(moduleSpecifier)
+          ? 'builtin'
+          : 'thirdParty',
     };
   }
 
@@ -170,7 +173,7 @@ export function resolveModuleSpecifier(
     // Only listed packages fall through, since telling an installed package
     // from a file we ignore (generated code, say) would mean reading the
     // filesystem. A listed `@types/` package counts, so that
-    // no-unresolved-imports applies its own check for value imports.
+    // no-unlisted-dependencies applies its own check for value imports.
     if (
       !isRelative &&
       isListedDependency({

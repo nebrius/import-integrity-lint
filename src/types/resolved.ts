@@ -13,6 +13,10 @@ import type {
 
 export type Resolved =
   | {
+      // A module the runtime or a bundler plugin provides: one of Node.js's,
+      // with or without `node:`, Bun's `bun`, or a specifier with any other
+      // prefix (`bun:test`, `astro:content`) that no alias claimed. A URL
+      // (`http:`, `https:`, `file:` or `data:`) is third party.
       resolvedModuleType: 'builtin';
 
       // For some reason, passing `Resolved` when intersected with Base through

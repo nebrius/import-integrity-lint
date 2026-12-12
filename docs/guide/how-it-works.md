@@ -9,6 +9,7 @@ outline: deep
 Import Integrity has to analyze how every file in a codebase imports and exports relative to every other file, while running through a per-file synchronous plugin API. This page describes the four-phase pipelined algorithm it uses to do this efficiently, and how caching at each phase keeps re-runs fast.
 
 The four phases are:
+
 1. Parsing each file's imports and exports into an analysis-friendly form
 2. Resolving module specifiers to actual files
 3. Traversing the resulting graph to link imports to their ultimate exports
@@ -48,11 +49,12 @@ Details for the information computed in this stage can be viewed in the [types f
 
 This phase goes through every import/reexport entry from the first phase and resolves the module specifier. This phase is the second most performance intensive phase, taking around 15% of total execution time. On VS Code, this phase takes 0.4 seconds, out of 2.6 seconds total.
 
-Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types in a very specific order:
+Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or third party) in a very specific order:
 
-1. A Node.js built-in module, as reported by `builtinModules()` in the `node:module` module
-2. A file within the current `packageRootDir`, aka first party
-3. A third party module
+1. A built-in module that has a fixed name: one of Node.js's, as reported by `builtinModules` in the `node:module` module, or any `node:` specifier, or Bun's `bun`
+2. A file within the current `packageRootDir`, aka first party, through a relative path or an alias
+3. A built-in module that a runtime or bundler plugin provides: any other specifier with a prefix that no alias claimed, such as `bun:test`, `astro:content` or `virtual:pwa-register`, since no package name can contain a colon. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in.
+4. A third party module
 
 Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move third party module resolution to the end, and can "default" to imports being third party imports if not found in memory (the only case where file-system lookups are usually needed).
 

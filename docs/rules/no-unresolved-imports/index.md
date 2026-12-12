@@ -1,6 +1,6 @@
 ---
 title: import-integrity/no-unresolved-imports
-description: Ensures that imports of first party code point to exports that exist, and that third party module specifiers are listed in `package.json`.
+description: Ensures that imports of first party code point to exports that exist.
 outline: deep
 ---
 

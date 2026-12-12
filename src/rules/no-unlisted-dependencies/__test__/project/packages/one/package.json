@@ -1,0 +1,17 @@
+{
+  "name": "@unlisted/one",
+  "dependencies": {
+    "@unlisted/two": "*",
+    "@types/react": "*",
+    "@types/babel__core": "*"
+  },
+  "devDependencies": {
+    "dev-only": "*"
+  },
+  "peerDependencies": {
+    "peer-only": "*"
+  },
+  "optionalDependencies": {
+    "optional-only": "*"
+  }
+}

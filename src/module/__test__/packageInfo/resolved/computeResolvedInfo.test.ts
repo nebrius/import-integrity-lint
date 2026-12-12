@@ -631,6 +631,7 @@ it('Resolves Vite-style imports with query strings', () => {
       filePath: NEW_FILE_PATH,
       fileContents: `import { b1 } from './one/b?raw';
 import 'https://esm.sh/preact?dev';
+import 'data:text/javascript,export const q = "?";';
 import 'fs?raw';
 export { b1 as b2 } from './one/b?inline';
 console.log(b1, import('./one/b?url'));`,
@@ -674,6 +675,11 @@ console.log(b1, import('./one/b?url'));`,
         {
           type: 'sideEffectImport',
           moduleSpecifier: 'https://esm.sh/preact?dev',
+          resolvedModuleType: 'thirdParty',
+        },
+        {
+          type: 'sideEffectImport',
+          moduleSpecifier: 'data:text/javascript,export const q = "?";',
           resolvedModuleType: 'thirdParty',
         },
         {
@@ -1235,6 +1241,13 @@ describe('An alias with no file behind it', () => {
     [[], './listed', 'unresolved'],
     // A builtin is never claimed by an alias
     [[], 'node:fs', 'builtin'],
+    [[], 'bun', 'builtin'],
+    // A prefix is a builtin only when no alias claims the specifier, so the
+    // catch-all alias claims these, and they name no file
+    [[], 'astro:content', 'unresolved'],
+    // Under the catch-all alias, `@types/typed-only` covers a subpath of
+    // `typed-only` too
+    [[], 'typed-only/sub', 'third party'],
   ])('%j: %s resolves to %s', (layout, specifier, expected) => {
     expect(
       resolveStatement(layout, `import '${specifier}';`, {
@@ -1242,5 +1255,53 @@ describe('An alias with no file behind it', () => {
         dependencies: DEPENDENCIES,
       })
     ).toBe(expected);
+  });
+});
+
+describe('Builtins', () => {
+  // Node's own modules and Bun's `bun`, which no alias can claim, and any
+  // specifier with a prefix that no alias claims, since no package name can
+  // contain a colon. A URL is third party.
+  it.each([
+    ['fs', 'builtin'],
+    ['node:fs', 'builtin'],
+    // A `node:` module newer than the Node.js running the linter. The name is
+    // invented, since Node's list differs between versions.
+    ['node:not-yet-a-module', 'builtin'],
+    ['bun', 'builtin'],
+    ['bun:test', 'builtin'],
+    ['astro:content', 'builtin'],
+    ['virtual:pwa-register', 'builtin'],
+    ['cloudflare:workers', 'builtin'],
+    ['https://example.com/mod.js', 'third party'],
+    ['http://example.com/mod.js', 'third party'],
+    ['file:///abs/mod.js', 'third party'],
+    ['data:text/javascript,export default 1', 'third party'],
+    // Deno's registry specifiers fall under the prefix rule like any other
+    ['npm:react', 'builtin'],
+    // Not a prefix: one letter, a `/` before the colon, or a `.` first
+    ['c:/mod', 'third party'],
+    ['some-pkg/sub:x', 'third party'],
+    ['./a:b', 'unresolved'],
+    // Node's internal modules are not builtins
+    ['_http_agent', 'third party'],
+  ])('%s is %s', (specifier, expected) => {
+    expect(resolveStatement([], `import '${specifier}';`)).toBe(expected);
+  });
+
+  it('lets an alias claim a specifier with a prefix', () => {
+    expect(
+      resolveStatement(['src/foo.ts'], `import 'virtual:foo';`, {
+        fixedAliases: { 'virtual:foo': join(LAYOUT_DIR, 'src', 'foo.ts') },
+      })
+    ).toBe('src/foo.ts');
+  });
+
+  it("never lets an alias claim one of Node's modules or bun", () => {
+    expect(
+      resolveStatement(['src/bun.ts'], `import 'bun';`, {
+        fixedAliases: { bun: join(LAYOUT_DIR, 'src', 'bun.ts') },
+      })
+    ).toBe('builtin');
   });
 });

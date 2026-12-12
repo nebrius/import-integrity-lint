@@ -98,11 +98,25 @@ Don't delete the import or add a stub export. Import the name from the package
 directly, or replace the `export *` with explicit re-exports, as for
 no-external-barrel-reexports below.
 
-### `Third party module specifier "{{specifier}}" is not listed in package.json.` (no-unresolved-imports)
+### `Third party module specifier "{{specifier}}" is not listed in package.json. If it resolves anyway, ...` (no-unlisted-dependencies)
 
-The importing package's own `package.json` doesn't declare this dependency —
-the import only works via hoisting or a transient dependency. Add it to the
-correct `package.json` (`dependencies` or `devDependencies`) and install.
+No `package.json` covering the file lists this package. Usually it is a
+transitive dependency: another package depends on it, and hoisting puts it
+where Node.js finds it, so the import works until that package changes. Two
+other causes look the same, and neither is fixed by adding a dependency.
+Check for them first:
+
+- **An alias.** The specifier matches a key in tsconfig `paths`, in the
+  `alias` setting of the import-integrity config, or in the bundler's alias
+  config. The plugin drops an alias that points outside `packageRootDir`, and
+  its imports then look like packages. Installing the name would fetch
+  whatever the registry holds under it. Stop and ask a human.
+- **A module the runtime or bundler provides** under a plain name, as k6 does
+  for `k6/http`. If the project's runtime or bundler documents the module as
+  its own, stop and ask a human.
+
+Otherwise, add it to the correct `package.json` (`dependencies` or
+`devDependencies`) and install.
 
 ### `Module specifier is empty` (no-unresolved-imports)
 

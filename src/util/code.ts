@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import { extname, join } from 'node:path';
 
 import type { BaseModuleSpecifierQuery } from '../types/base.js';
@@ -136,15 +137,46 @@ export function getDeclarationPathFor(
   return implementationPath.slice(0, -extension.length) + declarationExtension;
 }
 
+// Node's own modules. Names starting with `_` are internal to Node and not
+// meant to be imported. Some newer modules are listed only with their `node:`
+// prefix (`node:sea`, `node:test`).
+const NODE_BUILTIN_MODULES = new Set(
+  builtinModules.filter((name) => !name.startsWith('_'))
+);
+
 /**
- * Whether a module specifier is a URL, as Deno, k6 and browsers allow. No
- * package.json lists one, and its query is part of the address.
+ * Whether a module specifier names one of Node's own modules: one Node lists,
+ * or any `node:` specifier, which also covers a module newer than the Node.js
+ * running the linter.
+ */
+export function isNodeBuiltinSpecifier(moduleSpecifier: string) {
+  return (
+    NODE_BUILTIN_MODULES.has(moduleSpecifier) ||
+    moduleSpecifier.startsWith('node:')
+  );
+}
+
+/**
+ * Whether a module specifier starts with a prefix such as `node:`, `bun:`,
+ * `astro:` or `virtual:`, the way runtimes and bundler plugins name the
+ * modules they provide. No package name can contain a colon. One letter is
+ * not a prefix, so a Windows drive letter isn't one, and nothing before the
+ * colon may be a `.` or `/`, so `./a:b` and `some-pkg/sub:x` have none. A
+ * URL's scheme is a prefix too.
+ */
+export function hasSpecifierPrefix(moduleSpecifier: string) {
+  return /^[a-z][a-z0-9+-]+:/i.test(moduleSpecifier);
+}
+
+const URL_SCHEMES = ['http:', 'https:', 'file:', 'data:'];
+
+/**
+ * Whether a module specifier is a URL that a runtime loads by its address:
+ * `http:`, `https:`, `file:` or `data:`. No package.json lists one, and its
+ * query is part of the address.
  */
 export function isUrlSpecifier(moduleSpecifier: string) {
-  return (
-    moduleSpecifier.startsWith('http://') ||
-    moduleSpecifier.startsWith('https://')
-  );
+  return URL_SCHEMES.some((scheme) => moduleSpecifier.startsWith(scheme));
 }
 
 /**

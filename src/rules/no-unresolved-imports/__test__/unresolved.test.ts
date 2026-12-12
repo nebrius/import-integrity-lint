@@ -10,80 +10,22 @@ const MONOREPO_ROOT_DIR = join(import.meta.dirname, 'project');
 const TEST_PACKAGE_DIR = join(MONOREPO_ROOT_DIR, 'packages', 'one');
 const FILE_A = join(TEST_PACKAGE_DIR, 'a.ts');
 const FILE_D = join(MONOREPO_ROOT_DIR, 'packages', 'two', 'd.ts');
-// vendor/ has its own package.json listing `vendor-only`. vendor-extra/ is a
-// sibling whose name starts with "vendor", and has no package.json of its own.
-const FILE_VENDOR = join(TEST_PACKAGE_DIR, 'vendor', 'v.ts');
-const FILE_VENDOR_EXTRA = join(TEST_PACKAGE_DIR, 'vendor-extra', 'v.ts');
 
 const ruleTester = new RuleTester({
   languageOptions: {
     parserOptions: {
       projectService: {
-        allowDefaultProject: ['*.ts*', '../two/*.ts*', 'vendor*/*.ts'],
+        allowDefaultProject: ['*.ts*', '../two/*.ts*'],
       },
       tsconfigRootDir: TEST_PACKAGE_DIR,
     },
   },
 });
 
-ruleTester.run('no-unresolved-exports', noUnresolvedImports, {
+ruleTester.run('no-unresolved-imports', noUnresolvedImports, {
   valid: [
     {
-      // A package.json nested inside the package applies to the files in its
-      // directory
-      code: `import { x } from 'vendor-only'`,
-      filename: FILE_VENDOR,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
       code: `import * as b from './b'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import * as tf from 'type-fest'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import type { JSX } from 'react'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    // Only @types/react is listed, which is enough for a type-only namespace
-    // import just as it is for a type-only named import
-    {
-      code: `import type * as React from 'react'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `export * from 'type-fest'`,
       filename: FILE_A,
       settings: {
         'import-integrity': {
@@ -98,66 +40,6 @@ ruleTester.run('no-unresolved-exports', noUnresolvedImports, {
       // file should stay quiet.
       code: `export const d = 10`,
       filename: FILE_D,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import { foo } from '@test/two'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import x from 'https://example.com/mod.js'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import x from 'http://example.com/mod.js'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import 'https://example.com/polyfill.js'`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `async function load() { return await import('https://example.com/mod.js'); }`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import * as x from 'https://example.com/mod.js'`,
-      filename: FILE_A,
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,
@@ -283,42 +165,11 @@ console.log(h, i, j);`,
         },
       },
     },
-    // Re-exports of third party packages are checked against package.json
-    // the same way imports are
+    // Whether a third party specifier is listed in package.json is
+    // no-unlisted-dependencies' to report
     {
-      code: `export * from '@test/two';`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `export { x } from '@test/two';`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    // A query hint names no part of the package
-    {
-      code: `import worker from '@test/two?worker';`,
-      filename: FILE_A,
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    // Only @types/react is listed, which is enough for a type re-export
-    {
-      code: `export type { JSX } from 'react';`,
+      code: `import { unknown } from 'unknown';
+export * from 'unknown';`,
       filename: FILE_A,
       settings: {
         'import-integrity': {
@@ -345,54 +196,6 @@ console.log(h, i, j);`,
       code: `export { SourceCode } from './c';`,
       filename: FILE_A,
       errors: [{ messageId: 'noUnresolvedImports' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import React from 'react'`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import { unknown } from 'unknown'`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      // ...but not to a sibling directory whose name starts the same way
-      code: `import { x } from 'vendor-only'`,
-      filename: FILE_VENDOR_EXTRA,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      // packages/two is still linted even without a package-local config
-      // file, so a third-party specifier missing from that workspace package's
-      // package.json must still report.
-      code: `import React from 'react'`,
-      filename: FILE_D,
-      errors: [{ messageId: 'noTransientDependencies' }],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,
@@ -430,51 +233,6 @@ console.log(h, i, j);`,
       code: `export { x } from ''`,
       filename: FILE_A,
       errors: [{ messageId: 'emptyModuleSpecifier' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `export * from 'unknown';`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `export { x } from 'unknown';`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    {
-      code: `import worker from 'unknown?worker';`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
-      settings: {
-        'import-integrity': {
-          monorepoRootDir: MONOREPO_ROOT_DIR,
-          mode: 'fix',
-        },
-      },
-    },
-    // A value re-export needs the package itself, not just its types
-    {
-      code: `export { useState } from 'react';`,
-      filename: FILE_A,
-      errors: [{ messageId: 'noTransientDependencies' }],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,

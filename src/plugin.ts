@@ -10,6 +10,7 @@ import { noNodeBuiltins } from './rules/no-node-builtins/rule.js';
 import { noRestrictedImports } from './rules/no-restricted-imports/rule.js';
 import { noTestImportsInProd } from './rules/no-test-imports-in-prod/rule.js';
 import { noTestOnlyImports } from './rules/no-test-only-imports/rule.js';
+import { noUnlistedDependencies } from './rules/no-unlisted-dependencies/rule.js';
 import { noUnnamedEntryPointExports } from './rules/no-unnamed-entry-point-exports/rule.js';
 import { noUnresolvedImports } from './rules/no-unresolved-imports/rule.js';
 import { noUnusedExports } from './rules/no-unused-exports/rule.js';
@@ -46,6 +47,7 @@ const plugin = {
     'no-restricted-imports': noRestrictedImports,
     'no-test-imports-in-prod': noTestImportsInProd,
     'no-test-only-imports': noTestOnlyImports,
+    'no-unlisted-dependencies': noUnlistedDependencies,
     'no-unnamed-entry-point-exports': noUnnamedEntryPointExports,
     'no-unresolved-imports': noUnresolvedImports,
     'no-unused-exports': noUnusedExports,
@@ -68,6 +70,7 @@ const recommendedConfig = {
     'import-integrity/no-named-as-default': 'error',
     'import-integrity/no-test-imports-in-prod': 'error',
     'import-integrity/no-test-only-imports': 'error',
+    'import-integrity/no-unlisted-dependencies': 'error',
     'import-integrity/no-unnamed-entry-point-exports': 'error',
     'import-integrity/no-unresolved-imports': 'error',
     'import-integrity/no-unused-exports': 'error',
@@ -99,6 +102,7 @@ const offConfig = {
     'import-integrity/no-restricted-imports': 'off',
     'import-integrity/no-test-imports-in-prod': 'off',
     'import-integrity/no-test-only-imports': 'off',
+    'import-integrity/no-unlisted-dependencies': 'off',
     'import-integrity/no-unnamed-entry-point-exports': 'off',
     'import-integrity/no-unresolved-imports': 'off',
     'import-integrity/no-unused-exports': 'off',

@@ -409,15 +409,13 @@ export function getDependenciesFromPackageJson(packageJsonPath: string) {
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
     peerDependencies?: Record<string, string>;
+    optionalDependencies?: Record<string, string>;
     workspaces?: string[];
   };
   try {
-    parsedPackageJson = JSON.parse(packageJsonContents) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-      peerDependencies?: Record<string, string>;
-      workspaces?: string[];
-    };
+    parsedPackageJson = JSON.parse(
+      packageJsonContents
+    ) as typeof parsedPackageJson;
   } catch (e) {
     warn(
       `Failed to parse ${packageJsonPath}: ${e instanceof Error ? e.message : String(e)}`
@@ -435,16 +433,39 @@ export function getDependenciesFromPackageJson(packageJsonPath: string) {
   if (parsedPackageJson.peerDependencies) {
     dependencies.push(...Object.keys(parsedPackageJson.peerDependencies));
   }
+  // bundledDependencies is not read, since npm requires a bundled package to
+  // be in dependencies as well
+  if (parsedPackageJson.optionalDependencies) {
+    dependencies.push(...Object.keys(parsedPackageJson.optionalDependencies));
+  }
 
   return dependencies;
+}
+
+// The package a bare specifier names: its first segment, or its first two for
+// a scoped name (`react/jsx-runtime` is `react`, `@babel/core/lib/x` is
+// `@babel/core`)
+function getPackageName(specifier: string) {
+  const segments = specifier.split('/');
+  return specifier.startsWith('@')
+    ? segments.slice(0, 2).join('/')
+    : segments[0];
+}
+
+// The DefinitelyTyped package for a package: `@types/react` for `react`, and
+// `@types/babel__core` for `@babel/core`
+function getTypesPackageName(packageName: string) {
+  return packageName.startsWith('@')
+    ? `@types/${packageName.slice(1).replace('/', '__')}`
+    : `@types/${packageName}`;
 }
 
 /**
  * Whether a bare specifier names a package listed in a package.json that
  * covers the importing file, either exactly (`react`) or by reaching into it
- * (`react/jsx-runtime`). With `countTypesPackage`, a listed DefinitelyTyped
- * package for the exact specifier (`@types/react`) also counts, for imports
- * that only need the package's types.
+ * (`react/jsx-runtime`). With `countTypesPackage`, the package's listed
+ * DefinitelyTyped package (`@types/react`, `@types/babel__core`) also counts,
+ * for imports that only need the package's types.
  */
 export function isListedDependency({
   availableThirdPartyDependencies,
@@ -457,15 +478,16 @@ export function isListedDependency({
   specifier: string;
   countTypesPackage: boolean;
 }) {
+  const packageName = getPackageName(specifier);
+  const typesPackageName = countTypesPackage
+    ? getTypesPackageName(packageName)
+    : undefined;
   for (const [dir, dependencies] of availableThirdPartyDependencies) {
     if (
       isPathWithinDir(dir, filePath) &&
-      dependencies.some(
-        (dependency) =>
-          specifier === dependency ||
-          specifier.startsWith(dependency + '/') ||
-          (countTypesPackage && `@types/${specifier}` === dependency)
-      )
+      (dependencies.includes(packageName) ||
+        (typesPackageName !== undefined &&
+          dependencies.includes(typesPackageName)))
     ) {
       return true;
     }

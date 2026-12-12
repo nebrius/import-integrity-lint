@@ -17,6 +17,8 @@ The `node:` prefix has several benefits:
 
 This rule is auto-fixable — running ESLint with `--fix` rewrites unprefixed imports to use the `node:` form.
 
+Only Node.js's own modules have a `node:` form. Other runtimes' built-ins, such as Bun's `bun` and `bun:test` or Astro's `astro:content`, are left alone.
+
 ## Examples
 
 ### Incorrect

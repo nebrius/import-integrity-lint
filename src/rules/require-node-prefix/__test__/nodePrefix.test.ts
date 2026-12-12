@@ -42,6 +42,20 @@ ruleTester.run('require-node-prefix', requireNodePrefix, {
         },
       },
     },
+    // Other runtimes' builtins have no `node:` form, so they are left alone
+    {
+      code: `import { $ } from 'bun';
+import { test } from 'bun:test';
+import { getCollection } from 'astro:content';
+import { DurableObject } from 'cloudflare:workers';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [

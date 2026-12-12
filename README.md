@@ -11,9 +11,6 @@ A high-performance ESLint and Oxlint plugin for analyzing import and export rela
 - 📦 **Built for monorepos** with first-class cross-package analysis
 - 🤖 **Guardrails for agentic coding** that catch common AI-generated mistakes before they ship
 
-> [!TIP]
-> **Migrating from `eslint-plugin-fast-import`?** See the [migration guide](https://nebrius.github.io/import-integrity-lint/guide/migration).
-
 ## Quickstart
 
 Install:

@@ -6,15 +6,7 @@ import type {
   AnalyzedSingleImport,
   AnalyzedSingleReexport,
 } from '../../types/analyzed.js';
-import { isUrlSpecifier } from '../../util/code.js';
-import { exitWithInternalError } from '../../util/error.js';
-import { isListedDependency } from '../../util/files.js';
-import {
-  createRule,
-  getESMInfo,
-  getLocFromRange,
-  isTypeOnly,
-} from '../util.js';
+import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
 // Every statement that carries a module specifier
 type Statement =
@@ -37,8 +29,6 @@ export const noUnresolvedImports = createRule({
     messages: {
       noUnresolvedImports:
         'Import "{{name}}" does not point to a valid first party export',
-      noTransientDependencies:
-        'Third party module specifier "{{specifier}}" is not listed in package.json.',
       emptyModuleSpecifier: 'Module specifier is empty',
     },
     defaultOptions: [],
@@ -53,7 +43,7 @@ export const noUnresolvedImports = createRule({
       return {};
     }
 
-    const { fileInfo, packageInfo } = esmInfo;
+    const { fileInfo } = esmInfo;
     /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
@@ -63,14 +53,15 @@ export const noUnresolvedImports = createRule({
     // checked here. TypeScript and bundlers already report that for every
     // statement shape, and this plugin only knows the files it analyzes, so it
     // could not tell a missing file from an ignored one such as build output.
-    // The checks below are the ones nothing else does: a third party specifier
-    // must be listed in package.json, and a named import or entry point
-    // re-export of first party code must land on an export that exists.
+    // The check below is the one nothing else does: a named import or entry
+    // point re-export of first party code must land on an export that exists.
+    // Whether a third party specifier is listed in package.json is
+    // no-unlisted-dependencies' job.
 
     // An empty specifier is what an editor leaves behind after auto-closing
-    // the quotes. It resolves as an unknown bare specifier, but calling it a
-    // missing package.json entry would send people the wrong way, so it gets
-    // its own message and no further checks.
+    // the quotes. It resolves as an unknown bare specifier, which
+    // no-unlisted-dependencies skips, so it is reported here with its own
+    // message.
     function reportEmptySpecifier(entry: Statement): boolean {
       if (entry.moduleSpecifier !== '') {
         return false;
@@ -82,49 +73,6 @@ export const noUnresolvedImports = createRule({
       return true;
     }
 
-    // A third party specifier, imported or re-exported, must name a package
-    // listed in a package.json that covers this file. A type-only statement
-    // may instead be covered by the package's DefinitelyTyped entry, for
-    // someone who uses only the types without the implementation installed.
-    function reportUnlistedDependency(entry: Statement) {
-      // Only a dynamic import with no static specifier lacks one, and that
-      // never resolves as third party, nor does a relative specifier
-      /* istanbul ignore if */
-      if (
-        entry.moduleSpecifier === undefined ||
-        entry.moduleSpecifier.startsWith('.')
-      ) {
-        exitWithInternalError(
-          `Module specifier ${String(entry.moduleSpecifier)} was misclassified as a third party import`
-        );
-      }
-
-      // URL dependencies (Deno, k6, etc.) have no package.json entry
-      if (isUrlSpecifier(entry.moduleSpecifier)) {
-        return;
-      }
-
-      if (
-        isListedDependency({
-          availableThirdPartyDependencies:
-            packageInfo.availableThirdPartyDependencies,
-          filePath: context.filename,
-          specifier: entry.moduleSpecifier,
-          countTypesPackage: isTypeOnly(entry),
-        })
-      ) {
-        return;
-      }
-
-      context.report({
-        messageId: 'noTransientDependencies',
-        loc: getLocFromRange(context, entry.statementNodeRange),
-        data: {
-          specifier: entry.moduleSpecifier,
-        },
-      });
-    }
-
     // First check imports
     for (const importEntry of [
       ...fileInfo.singleImports,
@@ -133,11 +81,6 @@ export const noUnresolvedImports = createRule({
       ...fileInfo.sideEffectImports,
     ]) {
       if (reportEmptySpecifier(importEntry)) {
-        continue;
-      }
-
-      if (importEntry.resolvedModuleType === 'thirdParty') {
-        reportUnlistedDependency(importEntry);
         continue;
       }
 
@@ -167,11 +110,6 @@ export const noUnresolvedImports = createRule({
       ...fileInfo.barrelReexports,
     ]) {
       if (reportEmptySpecifier(reexportEntry)) {
-        continue;
-      }
-
-      if (reexportEntry.resolvedModuleType === 'thirdParty') {
-        reportUnlistedDependency(reexportEntry);
         continue;
       }
 

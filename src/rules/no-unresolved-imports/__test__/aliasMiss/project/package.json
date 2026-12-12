@@ -1,7 +1,6 @@
 {
   "name": "alias-miss",
   "dependencies": {
-    "listed": "*",
-    "@types/typed-only": "*"
+    "listed": "*"
   }
 }

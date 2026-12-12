@@ -1,0 +1,7 @@
+{
+  "name": "alias-miss-unlisted",
+  "dependencies": {
+    "listed": "*",
+    "@types/typed-only": "*"
+  }
+}

@@ -1,5 +1,6 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 
+import { hasSpecifierPrefix, isNodeBuiltinSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
@@ -49,11 +50,13 @@ export const requireNodePrefix = createRule({
       ...fileInfo.barrelReexports,
     ]) {
       const { moduleSpecifier } = importEntry;
+      // Only Node's own modules have a `node:` form. Other builtins, such as
+      // Bun's `bun` or `bun:test` and Astro's `astro:content`, are left alone
       if (
         // A dynamic import with a non-literal specifier can't be a builtin
         moduleSpecifier !== undefined &&
-        importEntry.resolvedModuleType === 'builtin' &&
-        !moduleSpecifier.startsWith('node:')
+        isNodeBuiltinSpecifier(moduleSpecifier) &&
+        !hasSpecifierPrefix(moduleSpecifier)
       ) {
         const { statementNodeRange } = importEntry;
         context.report({

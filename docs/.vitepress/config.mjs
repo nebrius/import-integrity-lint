@@ -76,7 +76,6 @@ export default withMermaid(
               { text: 'How it works', link: '/guide/how-it-works' },
               { text: 'Creating rules', link: '/guide/creating-rules' },
               { text: 'FAQ and caveats', link: '/guide/faq' },
-              { text: 'Fast Import migration', link: '/guide/migration' },
             ],
           },
         ],
@@ -113,6 +112,10 @@ export default withMermaid(
               {
                 text: 'no-unresolved-imports',
                 link: '/rules/no-unresolved-imports/',
+              },
+              {
+                text: 'no-unlisted-dependencies',
+                link: '/rules/no-unlisted-dependencies/',
               },
             ],
           },

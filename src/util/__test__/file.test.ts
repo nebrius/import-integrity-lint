@@ -8,6 +8,7 @@ import {
   getMonorepoPackages,
   getRelativePathFromRoot,
   isDefaultIgnoredPath,
+  isListedDependency,
   splitPathIntoSegments,
   toDotRelativePath,
   trimTrailingPathSeparator,
@@ -20,7 +21,8 @@ const ROOT_DIR = resolve(join(import.meta.dirname, '..', '..', '..'));
 // different package-manager marker so @manypkg's detection paths all get
 // exercised somewhere:
 //   - util/.../monorepoDiscovery, monorepoConflict,
-//     no-unresolved-imports/.../project: npm (package-lock.json + workspaces)
+//     no-unresolved-imports/.../project,
+//     no-unlisted-dependencies/.../project: npm (package-lock.json + workspaces)
 //   - module/.../cache/project/monorepo: pnpm (pnpm-workspace.yaml)
 //   - module/.../packageInfo/repo/project/monorepo: yarn (yarn.lock + workspaces)
 //   - rules/no-unused-package-exports/.../project: lerna (lerna.json)
@@ -248,6 +250,51 @@ it('Exempts directory names listed in defaultIgnoreOverrides', () => {
   );
   expect(
     isDefaultIgnoredPath(join('/home/me/my-repo/src/.env'), ['.env'])
+  ).toBe(false);
+});
+
+it('Treats a package as listed by its name, and its types package for type-only imports', () => {
+  const availableThirdPartyDependencies = new Map([
+    [
+      join('/repo', 'pkg'),
+      ['listed', '@scope/listed', '@types/typed', '@types/scope__typed'],
+    ],
+  ]);
+  const filePath = join('/repo', 'pkg', 'src', 'a.ts');
+  function isListed(specifier: string, countTypesPackage: boolean) {
+    return isListedDependency({
+      availableThirdPartyDependencies,
+      filePath,
+      specifier,
+      countTypesPackage,
+    });
+  }
+
+  // A package covers itself and its subpaths
+  expect(isListed('listed', false)).toBe(true);
+  expect(isListed('listed/sub/path', false)).toBe(true);
+  expect(isListed('@scope/listed', false)).toBe(true);
+  expect(isListed('@scope/listed/sub', false)).toBe(true);
+  expect(isListed('listed-not', false)).toBe(false);
+  expect(isListed('@scope/listed-not', false)).toBe(false);
+
+  // A types package covers its package and the package's subpaths, scoped
+  // packages through `@types/scope__name`, for type-only imports only
+  expect(isListed('typed', true)).toBe(true);
+  expect(isListed('typed/sub', true)).toBe(true);
+  expect(isListed('@scope/typed', true)).toBe(true);
+  expect(isListed('@scope/typed/sub', true)).toBe(true);
+  expect(isListed('typed', false)).toBe(false);
+  expect(isListed('@scope/typed', false)).toBe(false);
+
+  // A package.json covers only the files under its folder
+  expect(
+    isListedDependency({
+      availableThirdPartyDependencies,
+      filePath: join('/repo', 'other', 'a.ts'),
+      specifier: 'listed',
+      countTypesPackage: false,
+    })
   ).toBe(false);
 });
 

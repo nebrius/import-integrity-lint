@@ -45,6 +45,39 @@ ruleTester.run('no-node-builtins', noNodeBuiltins, {
   ],
 
   invalid: [
+    // Other runtimes' and bundlers' modules are builtins too
+    {
+      code: `import { $ } from 'bun';
+import { test } from 'bun:test';
+import { getCollection } from 'astro:content';
+import { DurableObject } from 'cloudflare:workers';`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'noNodeBuiltins' },
+        { messageId: 'noNodeBuiltins' },
+        { messageId: 'noNodeBuiltins' },
+        { messageId: 'noNodeBuiltins' },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A `node:` module newer than the Node.js running the linter. The name is
+    // invented, since Node's list differs between versions.
+    {
+      code: `import x from 'node:not-yet-a-module';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noNodeBuiltins' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // Builtin with node: prefix
     {
       code: `import fs from 'node:fs';`,
