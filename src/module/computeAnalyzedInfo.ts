@@ -212,9 +212,7 @@ type BarrelOrigin = {
   type: 'barrel';
   filePath: string;
   importEntry:
-    | AnalyzedBarrelImport
-    | AnalyzedDynamicImport
-    | AnalyzedBarrelReexport;
+    AnalyzedBarrelImport | AnalyzedDynamicImport | AnalyzedBarrelReexport;
 };
 type Origin = SingleOrigin | BarrelOrigin;
 
@@ -241,9 +239,7 @@ type Target = {
 
 /** Any entry that carries `importedBy` / `barrelImportedBy` lists. */
 type Reachable =
-  | AnalyzedExport
-  | AnalyzedSingleReexport
-  | AnalyzedBarrelReexport;
+  AnalyzedExport | AnalyzedSingleReexport | AnalyzedBarrelReexport;
 
 /**
  * Per-file lookup from export name to the entry that supplies it, filled in

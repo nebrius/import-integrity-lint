@@ -18,8 +18,7 @@ import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
 type ImportDeclaration = TSESTree.ImportDeclaration | TSESTree.ImportExpression;
 type ReexportDeclaration =
-  | TSESTree.ExportNamedDeclarationWithSource
-  | TSESTree.ExportAllDeclaration;
+  TSESTree.ExportNamedDeclarationWithSource | TSESTree.ExportAllDeclaration;
 
 const MODE_DEFAULT = 'relative-if-local';
 const MIN_SHARED_PATH_DEPTH_DEFAULT = 1;

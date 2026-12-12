@@ -138,8 +138,7 @@ type StrippedOrigin<T> = DistributiveOmit<
   | 'externallyImportedBy'
 >;
 type StrippedSingleOrigin =
-  | StrippedOrigin<AnalyzedSingleImport>
-  | StrippedOrigin<AnalyzedSingleReexport>;
+  StrippedOrigin<AnalyzedSingleImport> | StrippedOrigin<AnalyzedSingleReexport>;
 type StrippedAnyOrigin =
   | StrippedSingleOrigin
   | StrippedOrigin<AnalyzedBarrelImport>

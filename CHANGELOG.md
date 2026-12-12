@@ -66,6 +66,8 @@
 - Fixed importers keeping their old resolution in editor mode until edited, when a file they name is first seen in the editor. Editing a file now re-resolves only its own imports, where it used to rescan the package for files that reference it
 - Fixed a crash on a file or folder named after an `Object.prototype` member, such as `constructor.ts`
 - Fixed an export of an imported name (`import fs from 'fs'; export { fs };`) being treated as a re-export of the imported module, attached to the import statement. Rules that read imports and re-exports alike, such as `no-node-builtins`, reported the import statement twice, and `no-unresolved-imports` reported `import { d } from './a'` when `a.ts` exported a default import as `d`. The export is now an export of the file, and only the import names the module
+- Raised the minimum versions of the `@typescript-eslint/typescript-estree` and `@typescript-eslint/utils` dependencies to 8.74.0, which depend on a `minimatch` without two known vulnerabilities: a denial of service through brace patterns, and an `escape()` whose output matched more or less than its input
+- Fixed `typescript` missing from the plugin's declared dependencies, though it reads tsconfig files with TypeScript at runtime. It came only through typescript-eslint. It is now a peer dependency with the range typescript-eslint declares, `>=4.8.4 <6.1.0`, so the plugin keeps using the project's own TypeScript
 
 ## 2.1.0 (2026-11-08)
 

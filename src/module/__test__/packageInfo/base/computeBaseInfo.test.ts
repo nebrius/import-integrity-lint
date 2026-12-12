@@ -643,14 +643,8 @@ it('Adds, modifies, and deletes a new file', () => {
   expect(info).toMatchBaseSpec(EXPECTED);
 });
 
-// Parse one file's contents beside the fixture and check what was recorded
-function expectParsedFile(
-  fileContents: string,
-  expected: Omit<
-    Extract<StrippedBaseFileDetails, { fileType: 'code' }>,
-    'fileType' | 'entryPointSpecifier' | 'isExternallyImported'
-  >
-) {
+// Parse one file's contents beside the fixture
+function parseNewFile(fileContents: string) {
   const info = computeBaseInfo({
     packageRootDir: TEST_PACKAGE_DIR,
     packageName: 'test',
@@ -671,15 +665,25 @@ function expectParsedFile(
     },
     info
   );
-  expect(info).toMatchBaseSpec({
+  return info;
+}
+
+// The fixture as expected, with the parsed file's details added
+function withNewFile(
+  details: Omit<
+    Extract<StrippedBaseFileDetails, { fileType: 'code' }>,
+    'fileType' | 'entryPointSpecifier' | 'isExternallyImported'
+  >
+): Record<string, StrippedBaseFileDetails> {
+  return {
     ...EXPECTED,
     [NEW_FILE_PATH]: {
       fileType: 'code',
       entryPointSpecifier: undefined,
       isExternallyImported: false,
-      ...expected,
+      ...details,
     },
-  });
+  };
 }
 
 const EXPORTED_IMPORTS = `import d from './a';
@@ -692,98 +696,81 @@ export type { T };`;
 // An export of an imported name names no module. The import is recorded on its
 // own, and the export is an export of this file
 it('Records an exported import as an import and an export of this file', () => {
-  expectParsedFile(EXPORTED_IMPORTS, {
-    singleImports: [
-      {
-        type: 'singleImport',
-        importAlias: 'd',
-        importName: 'default',
-        isTypeImport: false,
-        moduleSpecifier: './a',
-      },
-      {
-        type: 'singleImport',
-        importAlias: 'b',
-        importName: 'a',
-        isTypeImport: false,
-        moduleSpecifier: './a',
-      },
-      {
-        type: 'singleImport',
-        importAlias: 'T',
-        importName: 'T',
-        isTypeImport: true,
-        moduleSpecifier: './a',
-      },
-    ],
-    barrelImports: [
-      {
-        type: 'barrelImport',
-        importAlias: 'ns',
-        isTypeImport: false,
-        moduleSpecifier: './a',
-      },
-    ],
-    dynamicImports: [],
-    sideEffectImports: [],
-    singleReexports: [],
-    barrelReexports: [],
-    exports: [
-      {
-        type: 'export',
-        exportName: 'd',
-        isEntryPoint: false,
-        isExternallyImported: false,
-        isTypeExport: false,
-      },
-      {
-        type: 'export',
-        exportName: 'c',
-        isEntryPoint: false,
-        isExternallyImported: false,
-        isTypeExport: false,
-      },
-      {
-        type: 'export',
-        exportName: 'ns',
-        isEntryPoint: false,
-        isExternallyImported: false,
-        isTypeExport: false,
-      },
-      {
-        type: 'export',
-        exportName: 'T',
-        isEntryPoint: false,
-        isExternallyImported: false,
-        isTypeExport: true,
-      },
-    ],
-  });
+  expect(parseNewFile(EXPORTED_IMPORTS)).toMatchBaseSpec(
+    withNewFile({
+      singleImports: [
+        {
+          type: 'singleImport',
+          importAlias: 'd',
+          importName: 'default',
+          isTypeImport: false,
+          moduleSpecifier: './a',
+        },
+        {
+          type: 'singleImport',
+          importAlias: 'b',
+          importName: 'a',
+          isTypeImport: false,
+          moduleSpecifier: './a',
+        },
+        {
+          type: 'singleImport',
+          importAlias: 'T',
+          importName: 'T',
+          isTypeImport: true,
+          moduleSpecifier: './a',
+        },
+      ],
+      barrelImports: [
+        {
+          type: 'barrelImport',
+          importAlias: 'ns',
+          isTypeImport: false,
+          moduleSpecifier: './a',
+        },
+      ],
+      dynamicImports: [],
+      sideEffectImports: [],
+      singleReexports: [],
+      barrelReexports: [],
+      exports: [
+        {
+          type: 'export',
+          exportName: 'd',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: false,
+        },
+        {
+          type: 'export',
+          exportName: 'c',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: false,
+        },
+        {
+          type: 'export',
+          exportName: 'ns',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: false,
+        },
+        {
+          type: 'export',
+          exportName: 'T',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: true,
+        },
+      ],
+    })
+  );
 });
 
 // Each export carries its own export statement, and its specifier there, so
 // nothing about it points into the import statements
 it('Gives an exported import the range of its export statement', () => {
-  const info = computeBaseInfo({
-    packageRootDir: TEST_PACKAGE_DIR,
-    packageName: 'test',
-    wildcardAliases: {},
-    fixedAliases: {},
-    ignorePatterns: [],
-    ignoreOverridePatterns: [],
-    defaultIgnoreOverrides: [],
-    getEntryPointSpecifier: () => undefined,
-    isExternallyImportedCheck: () => false,
-  });
-  addBaseInfoForFile(
-    {
-      filePath: NEW_FILE_PATH,
-      fileContents: EXPORTED_IMPORTS,
-      getEntryPointSpecifier: () => undefined,
-      isExternallyImportedCheck: () => false,
-    },
-    info
-  );
+  const info = parseNewFile(EXPORTED_IMPORTS);
   const fileDetails = info.files.get(NEW_FILE_PATH);
   if (fileDetails?.fileType !== 'code') {
     throw new Error('The new file should be a code file');
@@ -805,26 +792,30 @@ it('Gives an exported import the range of its export statement', () => {
 // exports, so it is a side effect import, and exporting its binding exports a
 // value of this file
 it('Records a source phase import as a side effect import', () => {
-  expectParsedFile(`import source m from './m.wasm';\nexport { m };`, {
-    singleImports: [],
-    barrelImports: [],
-    dynamicImports: [],
-    sideEffectImports: [
-      {
-        type: 'sideEffectImport',
-        moduleSpecifier: './m.wasm',
-      },
-    ],
-    singleReexports: [],
-    barrelReexports: [],
-    exports: [
-      {
-        type: 'export',
-        exportName: 'm',
-        isEntryPoint: false,
-        isExternallyImported: false,
-        isTypeExport: false,
-      },
-    ],
-  });
+  expect(
+    parseNewFile(`import source m from './m.wasm';\nexport { m };`)
+  ).toMatchBaseSpec(
+    withNewFile({
+      singleImports: [],
+      barrelImports: [],
+      dynamicImports: [],
+      sideEffectImports: [
+        {
+          type: 'sideEffectImport',
+          moduleSpecifier: './m.wasm',
+        },
+      ],
+      singleReexports: [],
+      barrelReexports: [],
+      exports: [
+        {
+          type: 'export',
+          exportName: 'm',
+          isEntryPoint: false,
+          isExternallyImported: false,
+          isTypeExport: false,
+        },
+      ],
+    })
+  );
 });

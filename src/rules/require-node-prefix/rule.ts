@@ -6,8 +6,7 @@ import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
 type ImportDeclaration = TSESTree.ImportDeclaration | TSESTree.ImportExpression;
 type ReexportDeclaration =
-  | TSESTree.ExportNamedDeclarationWithSource
-  | TSESTree.ExportAllDeclaration;
+  TSESTree.ExportNamedDeclarationWithSource | TSESTree.ExportAllDeclaration;
 
 export const requireNodePrefix = createRule({
   name: 'require-node-prefix',
