@@ -349,8 +349,12 @@ function computeFileDetails({
       importEntry.moduleRequest.value
     );
 
-    // Check if this is a side effect import, aka we don't import any symbols
-    if (importEntry.entries.length === 0) {
+    // Check if this imports no exports: a side effect import, or a source
+    // phase import (`import source m from './m.wasm'`), which binds the
+    // module's compiled source and none of its exports
+    if (
+      importEntry.entries.every((entry) => entry.importName.kind === 'Source')
+    ) {
       fileDetails.sideEffectImports.push({
         type: 'sideEffectImport',
         statementNodeRange,
@@ -445,13 +449,50 @@ function computeFileDetails({
     });
   }
 
+  // The parser files an export of an imported name (`import fs from 'fs';
+  // export { fs }`) as a re-export of the imported module, attached to the
+  // import statement. The export statement names no module, so it is recorded
+  // as an export of this file, at its own statement, and only the import names
+  // the module. Such an entry's module request is an import statement's
+  // specifier, which a written `export ... from` never is.
+  const importSpecifierStarts = new Set(
+    result.module.staticImports.map(
+      (importEntry) => importEntry.moduleRequest.start
+    )
+  );
+
+  // The range of the top-level statement holding a position. Export statements
+  // are always top level, and the AST is only parsed when this is first called
+  function getTopLevelStatementRange(position: number): [number, number] {
+    const statement = result.program.body.find(
+      (node) => node.start <= position && position < node.end
+    );
+    /* istanbul ignore if */
+    if (!statement) {
+      exitWithInternalError('Could not find the statement of an export', {
+        filePath,
+        range: [position, position],
+      });
+    }
+    return [statement.start, statement.end];
+  }
+
   for (const exportEntry of result.module.staticExports) {
-    const statementNodeRange = getRange(exportEntry);
     for (const entry of exportEntry.entries) {
-      const reportNodeRange = getRange(entry, statementNodeRange);
+      const isExportOfImport =
+        entry.moduleRequest !== null &&
+        importSpecifierStarts.has(entry.moduleRequest.start);
+      const statementNodeRange = isExportOfImport
+        ? getTopLevelStatementRange(entry.start)
+        : getRange(exportEntry);
+      // The entry spans its specifier in the export statement (`fs`, or
+      // `a as b`), where getRange would point into the import statement
+      const reportNodeRange: [number, number] = isExportOfImport
+        ? [entry.start, entry.end]
+        : getRange(entry, statementNodeRange);
 
       // Check if this is a reexport
-      if (entry.moduleRequest) {
+      if (entry.moduleRequest && !isExportOfImport) {
         const specifierFields = splitSpecifierQuery(entry.moduleRequest.value);
         const isBarrel =
           // All indicates there is an alias, aka `export * as a from './a'`

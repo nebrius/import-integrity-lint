@@ -245,5 +245,18 @@ import { DurableObject } from 'cloudflare:workers';`,
         },
       },
     },
+    // Exporting the imported name names no module, so only the import is
+    // reported
+    {
+      code: `import fs from 'fs';\nexport { fs };`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noBuiltinModules', line: 1 }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 });

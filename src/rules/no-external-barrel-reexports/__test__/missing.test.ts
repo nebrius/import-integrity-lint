@@ -20,6 +20,18 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-external-barrel-reexports', noExternalBarrelReexports, {
   valid: [
+    // An exported namespace import is an export of this file, not a barrel
+    // re-export of the module
+    {
+      code: `import * as path from 'node:path';\nexport { path };`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: ``,
       filename: FILE_A,

@@ -178,6 +178,18 @@ export * from 'unknown';`,
         },
       },
     },
+    // k.ts exports the default it imports from g.ts, which has no other
+    // export, so `g` resolves to g.ts's default
+    {
+      code: `import { g } from './k';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [

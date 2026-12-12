@@ -37,6 +37,8 @@
   - An import that names a listed package through an alias with no file behind it has `resolvedModuleType` and `rootModuleType` `thirdParty` (was `firstPartyOther`)
   - Aliases are stored as written, including tsconfig `paths` entries, which used to be stored as the file they named. This matters to rules that read `fixedAliases`
   - `moduleSpecifier` no longer includes a query hint such as `?raw`, which is in the new `moduleSpecifierQuery` (absent when there is none). A URL keeps its query in `moduleSpecifier`
+  - An export of an imported name (`import d from './x'; export { d };`) is an entry in `exports`, with the range of its `export` statement, and the import is recorded on its own. It was an entry in `singleReexports`, with the range of the import statement
+  - A source phase import (`import source m from './m.wasm'`) is a side effect import (was a single import of `default`)
   - `resolvedModuleType` and `rootModuleType` are `builtin` (were `thirdParty`) for Bun's `bun`, for any `node:` specifier, and for a specifier with any other prefix, such as `bun:test`, `astro:content` or `virtual:pwa-register`, that no alias claims. A URL (`http:`, `https:`, `file:` or `data:`) is still `thirdParty`
 
 ### Fixes
@@ -63,6 +65,7 @@
 - Fixed a settings alias needing its extension, and a target renamed or created after startup not being found in editor mode. Aliases now resolve at each resolution against the current files, the same way an import does, so an import through an alias to a JavaScript file with a declaration beside it reads the declaration
 - Fixed importers keeping their old resolution in editor mode until edited, when a file they name is first seen in the editor. Editing a file now re-resolves only its own imports, where it used to rescan the package for files that reference it
 - Fixed a crash on a file or folder named after an `Object.prototype` member, such as `constructor.ts`
+- Fixed an export of an imported name (`import fs from 'fs'; export { fs };`) being treated as a re-export of the imported module, attached to the import statement. Rules that read imports and re-exports alike, such as `no-node-builtins`, reported the import statement twice, and `no-unresolved-imports` reported `import { d } from './a'` when `a.ts` exported a default import as `d`. The export is now an export of the file, and only the import names the module
 
 ## 2.1.0 (2026-11-08)
 
