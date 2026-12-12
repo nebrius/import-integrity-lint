@@ -1,0 +1,6 @@
+{
+  "name": "config-dir-base",
+  "exports": {
+    ".": "./dist/index.js"
+  }
+}

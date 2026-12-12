@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@/x": ["./fixed.ts"],
+      "@/*": ["./src/*"],
+      "@gen/*": ["./generated/*"]
+    }
+  }
+}

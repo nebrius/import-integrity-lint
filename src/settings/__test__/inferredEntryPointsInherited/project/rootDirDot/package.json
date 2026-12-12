@@ -1,0 +1,6 @@
+{
+  "name": "root-dir-dot",
+  "exports": {
+    ".": "./dist/src/index.js"
+  }
+}

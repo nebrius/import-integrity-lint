@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "icons/*": ["./src/icon-*"],
+      "gone/*": ["./missing/icon-*"],
+      "typed/*": ["./src/*.ts"],
+      "one-sided/*": ["./src/icon-star.ts"],
+      "@/*.js": ["./src/*"],
+      "fixed-key": ["./src/*"]
+    }
+  }
+}

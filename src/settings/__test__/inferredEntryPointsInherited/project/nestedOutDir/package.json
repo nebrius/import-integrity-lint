@@ -1,0 +1,6 @@
+{
+  "name": "nested-out-dir",
+  "exports": {
+    ".": "./dist/esm/index.js"
+  }
+}

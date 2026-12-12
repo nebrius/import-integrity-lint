@@ -1,5 +1,5 @@
 import { builtinModules } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 import type { BaseCodeFileDetails, BasePackageInfo } from '../types/base.js';
 import type {
@@ -7,12 +7,15 @@ import type {
   ResolvedCodeFileDetails,
   ResolvedPackageInfo,
 } from '../types/resolved.js';
+import type { Aliases } from '../util/alias.js';
+import { getAliasTarget } from '../util/alias.js';
 import {
   findModuleFile,
   getDeclarationPathFor,
   isCodeFile,
 } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
+import { isListedDependency } from '../util/files.js';
 
 export function computeResolvedInfo(
   basePackageInfo: BasePackageInfo
@@ -33,8 +36,10 @@ export function computeResolvedInfo(
 }
 
 // Where an import resolves depends on its specifier, the files that exist,
-// and the aliases, and editing a file changes none of those. So an edit only
-// re-resolves the edited file's own imports. Adding or deleting a file is what
+// the aliases, and the dependencies listed in package.json files (an alias
+// with no file behind it gives way to a listed package). Editing a code file
+// changes none of those, so an edit only re-resolves the edited file's own
+// imports. Adding or deleting a file, or changing a dependency list, is what
 // can move other files' imports, and that recomputes everything.
 export function updateResolvedInfoForFile(
   filePath: string,
@@ -103,8 +108,18 @@ for (let i = formattedBuiltinModules.length - 1; i >= 0; i--) {
   formattedBuiltinModules.push(`node:${builtinModule}`);
 }
 
-function resolveModuleSpecifier(
-  basePackageInfo: BasePackageInfo,
+/**
+ * What resolution reads from a package. The base, resolved and analyzed
+ * package infos all fit, so a rule can resolve a specifier it is about to
+ * write the same way the specifiers already written were resolved.
+ */
+type ResolutionInputs = Aliases &
+  Pick<BasePackageInfo, 'availableThirdPartyDependencies'> & {
+    files: Pick<BasePackageInfo['files'], 'has'>;
+  };
+
+export function resolveModuleSpecifier(
+  packageInfo: ResolutionInputs,
   filePath: string,
   moduleSpecifier: string | undefined
 ): Resolved {
@@ -126,13 +141,12 @@ function resolveModuleSpecifier(
     };
   }
 
-  // Strip Vite style import hints, e.g. `?raw`
-  const specifier = moduleSpecifier.split('?')[0];
-  const firstPartyPath = getFirstPartyPath(
-    basePackageInfo,
-    filePath,
-    specifier
-  );
+  // A relative path is always first party. Anything else is first party only
+  // when an alias claims it.
+  const isRelative = moduleSpecifier.startsWith('.');
+  const firstPartyPath = isRelative
+    ? resolve(dirname(filePath), moduleSpecifier)
+    : getAliasTarget(moduleSpecifier, packageInfo);
   if (firstPartyPath === undefined) {
     return {
       resolvedModuleType: 'thirdParty',
@@ -146,10 +160,31 @@ function resolveModuleSpecifier(
   // drops that signal, so it is read from the specifier.
   const resolvedModulePath = findModuleFile(
     firstPartyPath,
-    (candidate) => basePackageInfo.files.has(candidate),
-    /(?:^|\/)\.{1,2}$|\/$/.test(specifier)
+    (candidate) => packageInfo.files.has(candidate),
+    /(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier)
   );
   if (!resolvedModulePath) {
+    // An alias with no file behind it gives way to a package listed in
+    // package.json, as TypeScript falls through to node_modules: `react` under
+    // a catch-all `*` alias, or a sibling workspace package under `@app/*`.
+    // Only listed packages fall through, since telling an installed package
+    // from a file we ignore (generated code, say) would mean reading the
+    // filesystem. A listed `@types/` package counts, so that
+    // no-unresolved-imports applies its own check for value imports.
+    if (
+      !isRelative &&
+      isListedDependency({
+        availableThirdPartyDependencies:
+          packageInfo.availableThirdPartyDependencies,
+        filePath,
+        specifier: moduleSpecifier,
+        countTypesPackage: true,
+      })
+    ) {
+      return {
+        resolvedModuleType: 'thirdParty',
+      };
+    }
     return {
       resolvedModuleType: 'firstPartyOther',
       resolvedModulePath: undefined,
@@ -166,10 +201,7 @@ function resolveModuleSpecifier(
   // module, whose code comes from the first and whose types come from the
   // second. Every statement that reaches the module reads both.
   const declarationPath = getDeclarationPathFor(resolvedModulePath);
-  if (
-    declarationPath !== undefined &&
-    basePackageInfo.files.has(declarationPath)
-  ) {
+  if (declarationPath !== undefined && packageInfo.files.has(declarationPath)) {
     return {
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath,
@@ -180,39 +212,4 @@ function resolveModuleSpecifier(
     resolvedModuleType: 'firstPartyCode',
     resolvedModulePath,
   };
-}
-
-/**
- * The absolute path a first party specifier names, before any extension is
- * resolved, or `undefined` if the specifier is third party
- */
-function getFirstPartyPath(
-  { fixedAliases, wildcardAliases }: BasePackageInfo,
-  filePath: string,
-  specifier: string
-): string | undefined {
-  // A relative path is always first party
-  if (specifier.startsWith('.')) {
-    return resolve(dirname(filePath), specifier);
-  }
-
-  // So is anything under a wildcard alias. The wildcard is a string
-  // substitution, as in TypeScript's `paths`, so the alias's target need not
-  // be a folder: `lib-*` to `src/lib-*` names `src/lib-foo` for `lib-foo`.
-  for (const [alias, path] of Object.entries(wildcardAliases)) {
-    if (specifier.startsWith(alias)) {
-      return join(path + specifier.slice(alias.length));
-    }
-  }
-
-  // And a fixed alias names its target outright. Settings store the target as
-  // written, and it resolves like any other path, against the files analyzed
-  // now, so a target renamed or created after settings were read is found.
-  for (const [alias, path] of Object.entries(fixedAliases)) {
-    if (specifier === alias) {
-      return path;
-    }
-  }
-
-  return undefined;
 }

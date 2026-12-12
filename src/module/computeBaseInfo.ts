@@ -17,7 +17,11 @@ import type {
   BaseESMStatement,
   BasePackageInfo,
 } from '../types/base.js';
-import { getTextForRange, isCodeFile } from '../util/code.js';
+import {
+  getTextForRange,
+  isCodeFile,
+  splitSpecifierQuery,
+} from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
 import { getDependenciesFromPackageJson, getFilesSync } from '../util/files.js';
 import { debug } from '../util/logging.js';
@@ -338,7 +342,12 @@ function computeFileDetails({
 
   for (const importEntry of result.module.staticImports) {
     const statementNodeRange = getRange(importEntry);
-    const moduleSpecifier = importEntry.moduleRequest.value;
+    // A query hint such as `?raw` is recorded apart from the specifier, here
+    // and for every other statement, so that later phases and rules read a
+    // specifier that names only the module
+    const specifierFields = splitSpecifierQuery(
+      importEntry.moduleRequest.value
+    );
 
     // Check if this is a side effect import, aka we don't import any symbols
     if (importEntry.entries.length === 0) {
@@ -346,7 +355,7 @@ function computeFileDetails({
         type: 'sideEffectImport',
         statementNodeRange,
         reportNodeRange: statementNodeRange,
-        moduleSpecifier,
+        ...specifierFields,
       });
       continue;
     }
@@ -363,7 +372,7 @@ function computeFileDetails({
           importAlias,
           statementNodeRange,
           reportNodeRange,
-          moduleSpecifier,
+          ...specifierFields,
           isTypeImport: entry.isType,
         });
       } else {
@@ -381,7 +390,7 @@ function computeFileDetails({
           importAlias,
           statementNodeRange,
           reportNodeRange,
-          moduleSpecifier,
+          ...specifierFields,
           isTypeImport: entry.isType,
         });
       }
@@ -430,7 +439,9 @@ function computeFileDetails({
       type: 'dynamicImport',
       statementNodeRange,
       reportNodeRange: statementNodeRange,
-      moduleSpecifier,
+      ...(moduleSpecifier === undefined
+        ? { moduleSpecifier }
+        : splitSpecifierQuery(moduleSpecifier)),
     });
   }
 
@@ -441,7 +452,7 @@ function computeFileDetails({
 
       // Check if this is a reexport
       if (entry.moduleRequest) {
-        const moduleSpecifier = entry.moduleRequest.value;
+        const specifierFields = splitSpecifierQuery(entry.moduleRequest.value);
         const isBarrel =
           // All indicates there is an alias, aka `export * as a from './a'`
           entry.importName.kind === 'All' ||
@@ -452,7 +463,7 @@ function computeFileDetails({
           const exportName = entry.exportName.name;
           fileDetails.barrelReexports.push({
             type: 'barrelReexport',
-            moduleSpecifier,
+            ...specifierFields,
             exportName: exportName ?? undefined,
             isTypeReexport: entry.isType,
             isEntryPoint,
@@ -473,7 +484,7 @@ function computeFileDetails({
           }
           fileDetails.singleReexports.push({
             type: 'singleReexport',
-            moduleSpecifier,
+            ...specifierFields,
             importName,
             exportName,
             isTypeReexport: entry.isType,

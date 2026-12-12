@@ -283,6 +283,50 @@ console.log(h, i, j);`,
         },
       },
     },
+    // Re-exports of third party packages are checked against package.json
+    // the same way imports are
+    {
+      code: `export * from '@test/two';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `export { x } from '@test/two';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A query hint names no part of the package
+    {
+      code: `import worker from '@test/two?worker';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Only @types/react is listed, which is enough for a type re-export
+    {
+      code: `export type { JSX } from 'react';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [
@@ -386,6 +430,51 @@ console.log(h, i, j);`,
       code: `export { x } from ''`,
       filename: FILE_A,
       errors: [{ messageId: 'emptyModuleSpecifier' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `export * from 'unknown';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTransientDependencies' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `export { x } from 'unknown';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTransientDependencies' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import worker from 'unknown?worker';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTransientDependencies' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A value re-export needs the package itself, not just its types
+    {
+      code: `export { useState } from 'react';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTransientDependencies' }],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,

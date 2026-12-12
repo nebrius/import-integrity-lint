@@ -17,132 +17,159 @@ export type BaseESMStatement = {
   reportNodeRange: TSESTree.Node['range'];
 };
 
+export type BaseModuleSpecifierQuery = {
+  /**
+   * A query hint written after the module specifier, such as `?raw` in:
+   *
+   * ```
+   * import text from './file.txt?raw'
+   * ```
+   *
+   * Bundlers such as Vite read it as an instruction for how to load the
+   * module. It names no part of the module, so `moduleSpecifier` holds only
+   * what comes before it. Absent when there is no hint, and for a URL, whose
+   * query is part of the address and stays in `moduleSpecifier`.
+   */
+  moduleSpecifierQuery?: string;
+};
+
 /* Imports */
 
-export type BaseSingleImport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'singleImport';
+export type BaseSingleImport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'singleImport';
 
-  /**
-   * Where we're importing from, e.g. `'./bar'` in:
-   *
-   * ```
-   * import { foo } from './bar'
-   * ```
-   */
-  moduleSpecifier: string;
+    /**
+     * Where we're importing from, e.g. `'./bar'` in:
+     *
+     * ```
+     * import { foo } from './bar'
+     * ```
+     *
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string;
 
-  /**
-   * What we're importing, e.g. `foo` in:
-   *
-   * ```
-   * import { foo } from './bar'
-   * ```
-   */
-  importName: string;
+    /**
+     * What we're importing, e.g. `foo` in:
+     *
+     * ```
+     * import { foo } from './bar'
+     * ```
+     */
+    importName: string;
 
-  /**
-   * What we're calling the import locally. This is usually the same as
-   * `importName`, but can sometimes be different. If we do:
-   *
-   * ```
-   * import { foo as alias } from './bar'
-   * ```
-   *
-   * then `importName` equals `foo` and `importAlias` equals `alias`
-   */
-  importAlias: string;
+    /**
+     * What we're calling the import locally. This is usually the same as
+     * `importName`, but can sometimes be different. If we do:
+     *
+     * ```
+     * import { foo as alias } from './bar'
+     * ```
+     *
+     * then `importName` equals `foo` and `importAlias` equals `alias`
+     */
+    importAlias: string;
 
-  /**
-   * If true, then this is a TypeScript type import, e.g.
-   *
-   * ```
-   * import type { Foo } from './bar'
-   * ```
-   */
-  isTypeImport: boolean;
-};
+    /**
+     * If true, then this is a TypeScript type import, e.g.
+     *
+     * ```
+     * import type { Foo } from './bar'
+     * ```
+     */
+    isTypeImport: boolean;
+  };
 
-export type BaseBarrelImport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'barrelImport';
+export type BaseBarrelImport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'barrelImport';
 
-  /**
-   * Where we're importing from, e.g. `'./bar'` in:
-   *
-   * ```
-   * import * as foo from './bar'
-   * ```
-   */
-  moduleSpecifier: string;
+    /**
+     * Where we're importing from, e.g. `'./bar'` in:
+     *
+     * ```
+     * import * as foo from './bar'
+     * ```
+     *
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string;
 
-  /**
-   * What we're calling the import, named for consistency with single imports. If
-   * we do:
-   *
-   * ```
-   * import * as foo from './bar'
-   * ```
-   *
-   * then `importAlias` equals `foo`
-   */
-  importAlias: string;
+    /**
+     * What we're calling the import, named for consistency with single imports. If
+     * we do:
+     *
+     * ```
+     * import * as foo from './bar'
+     * ```
+     *
+     * then `importAlias` equals `foo`
+     */
+    importAlias: string;
 
-  /**
-   * If true, then this is a TypeScript type import, e.g.
-   *
-   * ```
-   * import type * as foo from './bar'
-   * ```
-   */
-  isTypeImport: boolean;
-};
+    /**
+     * If true, then this is a TypeScript type import, e.g.
+     *
+     * ```
+     * import type * as foo from './bar'
+     * ```
+     */
+    isTypeImport: boolean;
+  };
 
-export type BaseDynamicImport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'dynamicImport';
+export type BaseDynamicImport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'dynamicImport';
 
-  /**
-   * Where we're importing from, e.g. `'./bar'` in:
-   *
-   * ```
-   * import('./bar')
-   * ```
-   *
-   * Note: `undefined` when the specifier is not a string literal, e.g.
-   * `import(someVariable)`. The statement is still recorded, so that every
-   * import has an entry, but it cannot be resolved.
-   */
-  moduleSpecifier: string | undefined;
-};
+    /**
+     * Where we're importing from, e.g. `'./bar'` in:
+     *
+     * ```
+     * import('./bar')
+     * ```
+     *
+     * Note: `undefined` when the specifier is not a string literal, e.g.
+     * `import(someVariable)`. The statement is still recorded, so that every
+     * import has an entry, but it cannot be resolved.
+     *
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string | undefined;
+  };
 
-export type BaseSideEffectImport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'sideEffectImport';
+export type BaseSideEffectImport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'sideEffectImport';
 
-  /**
-   * Where we're importing from, e.g. `'./bar'` in:
-   *
-   * ```
-   * import './bar';
-   * ```
-   *
-   * Import declarations only accept a string literal, so this is always set.
-   */
-  moduleSpecifier: string;
-};
+    /**
+     * Where we're importing from, e.g. `'./bar'` in:
+     *
+     * ```
+     * import './bar';
+     * ```
+     *
+     * Import declarations only accept a string literal, so this is always set.
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string;
+  };
 
 /* Exports */
 
@@ -190,120 +217,126 @@ export type BaseExport = BaseESMStatement & {
 
 /* Reexports */
 
-export type BaseSingleReexport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'singleReexport';
+export type BaseSingleReexport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'singleReexport';
 
-  /**
-   * Where we're reexporting from, e.g. `'./bar'` in:
-   *
-   * ```
-   * export { foo } from './bar'
-   * ```
-   */
-  moduleSpecifier: string;
+    /**
+     * Where we're reexporting from, e.g. `'./bar'` in:
+     *
+     * ```
+     * export { foo } from './bar'
+     * ```
+     *
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string;
 
-  /**
-   * What we're reexporting, e.g. `foo` in:
-   *
-   * ```
-   * export { foo } from './bar'
-   * ```
-   */
-  importName: string;
+    /**
+     * What we're reexporting, e.g. `foo` in:
+     *
+     * ```
+     * export { foo } from './bar'
+     * ```
+     */
+    importName: string;
 
-  /**
-   * What we're naming the reexport. This is usually the same as `importName`,
-   * but can sometimes be different. If we do:
-   *
-   * ```
-   * export { foo as alias } from './bar'
-   * ```
-   *
-   * then `importName` equals `foo` and `exportName` equals `alias`
-   */
-  exportName: string;
+    /**
+     * What we're naming the reexport. This is usually the same as `importName`,
+     * but can sometimes be different. If we do:
+     *
+     * ```
+     * export { foo as alias } from './bar'
+     * ```
+     *
+     * then `importName` equals `foo` and `exportName` equals `alias`
+     */
+    exportName: string;
 
-  /**
-   * If true, then this is a TypeScript type reexport, e.g.
-   *
-   * ```
-   * export type { Foo } from './bar'
-   * ```
-   */
-  isTypeReexport: boolean;
+    /**
+     * If true, then this is a TypeScript type reexport, e.g.
+     *
+     * ```
+     * export type { Foo } from './bar'
+     * ```
+     */
+    isTypeReexport: boolean;
 
-  /**
-   * Indicates whether or not this rexport is an entry point for the app. For
-   * example, if this is a src/index.ts file specified as an export in
-   * package.json, the we consider this an an entry point export since we'll
-   * never see the import itself
-   */
-  isEntryPoint: boolean;
+    /**
+     * Indicates whether or not this rexport is an entry point for the app. For
+     * example, if this is a src/index.ts file specified as an export in
+     * package.json, the we consider this an an entry point export since we'll
+     * never see the import itself
+     */
+    isEntryPoint: boolean;
 
-  /**
-   * Indicates whether or not this reexport is externally imported. For example,
-   * if we're running a Next.js app and this export is `getServerSideProps` in a
-   * page file, the we consider this an externally imported export since we'll
-   * never see the import itself
-   */
-  isExternallyImported: boolean;
-};
+    /**
+     * Indicates whether or not this reexport is externally imported. For example,
+     * if we're running a Next.js app and this export is `getServerSideProps` in a
+     * page file, the we consider this an externally imported export since we'll
+     * never see the import itself
+     */
+    isExternallyImported: boolean;
+  };
 
-export type BaseBarrelReexport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'barrelReexport';
+export type BaseBarrelReexport = BaseESMStatement &
+  BaseModuleSpecifierQuery & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'barrelReexport';
 
-  /**
-   * Where we're reexporting from, e.g. `'./bar'` in:
-   *
-   * ```
-   * export * from './bar'
-   * ```
-   */
-  moduleSpecifier: string;
+    /**
+     * Where we're reexporting from, e.g. `'./bar'` in:
+     *
+     * ```
+     * export * from './bar'
+     * ```
+     *
+     * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
+     */
+    moduleSpecifier: string;
 
-  /**
-   * The name of the rollup object, if specified, e.g. `foo` in:
-   *
-   * ```
-   * export * as foo from './bar'
-   * ```
-   */
-  exportName: string | undefined;
+    /**
+     * The name of the rollup object, if specified, e.g. `foo` in:
+     *
+     * ```
+     * export * as foo from './bar'
+     * ```
+     */
+    exportName: string | undefined;
 
-  /**
-   * If true, then this is a TypeScript type reexport, e.g.
-   *
-   * ```
-   * export type * from './bar'
-   * export type * as foo from './bar'
-   * ```
-   */
-  isTypeReexport: boolean;
+    /**
+     * If true, then this is a TypeScript type reexport, e.g.
+     *
+     * ```
+     * export type * from './bar'
+     * export type * as foo from './bar'
+     * ```
+     */
+    isTypeReexport: boolean;
 
-  /**
-   * Indicates whether or not this rexport is an entry point for the app. For
-   * example, if this is a src/index.ts file specified as an export in
-   * package.json, the we consider this an an entry point export since we'll
-   * never see the import itself
-   */
-  isEntryPoint: boolean;
+    /**
+     * Indicates whether or not this rexport is an entry point for the app. For
+     * example, if this is a src/index.ts file specified as an export in
+     * package.json, the we consider this an an entry point export since we'll
+     * never see the import itself
+     */
+    isEntryPoint: boolean;
 
-  /**
-   * Indicates whether or not this reexport is externally imported. For example,
-   * if we're running a Next.js app and this export is `getServerSideProps` in a
-   * page file, the we consider this an externally imported export since we'll
-   * never see the import itself
-   */
-  isExternallyImported: boolean;
-};
+    /**
+     * Indicates whether or not this reexport is externally imported. For example,
+     * if we're running a Next.js app and this export is `getServerSideProps` in a
+     * page file, the we consider this an externally imported export since we'll
+     * never see the import itself
+     */
+    isExternallyImported: boolean;
+  };
 
 /* File Details */
 

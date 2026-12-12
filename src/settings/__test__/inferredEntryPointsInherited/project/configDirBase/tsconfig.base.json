@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "rootDir": "${configDir}/src",
+    "outDir": "${configDir}/dist",
+    "paths": {
+      "@/*": ["${configDir}/src/*"]
+    }
+  }
+}

@@ -5,10 +5,11 @@ import { getAllPackageSettings } from '../../settings.js';
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 
-// src-gen/ is outside the tsconfig rootDir src/, even though its name starts
-// with "src", so an alias into it is dropped like any other alias outside
-// rootDir
-it('Ignores tsconfig paths into a sibling of rootDir that shares its name prefix', () => {
+// src-gen/ is outside the tsconfig rootDir src/ and inside the package. tsc
+// compiles imports through the alias, rootDir only constrains the files it
+// emits, and the plugin analyzes every file under packageRootDir, so the alias
+// is kept
+it('Keeps tsconfig paths inside the package and outside tsconfig rootDir', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
     settings: {
@@ -23,5 +24,6 @@ it('Ignores tsconfig paths into a sibling of rootDir that shares its name prefix
   }
   expect(packageSettings.wildcardAliases).toEqual({
     '@/': join(TEST_PACKAGE_DIR, 'src/'),
+    '@gen/': join(TEST_PACKAGE_DIR, 'src-gen/'),
   });
 });

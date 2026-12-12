@@ -6,6 +6,10 @@ import { getAllPackageSettings } from '../../settings.js';
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 
+// The child's `paths` replace the base's, as in tsc, so `@base` from
+// tsconfig.base.json is not an alias. The base's `baseUrl` still applies.
+// `@foo` points into node_modules, which is never analyzed, and is kept as tsc
+// keeps it.
 it('Fetchings settings from typescript', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
@@ -41,6 +45,7 @@ it('Fetchings settings from typescript', () => {
     },
     fixedAliases: {
       '@a': FILE_A,
+      '@foo': join(TEST_PACKAGE_DIR, 'node_modules', 'foo', 'a.ts'),
     },
   };
   expect(packageSettings).toEqual(expected);

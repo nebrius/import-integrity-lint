@@ -36,6 +36,18 @@ const FILE_TWO_ENTRY = join(PACKAGE_TWO_DIR, 'entry.ts');
 const FILE_THREE_ENTRY = join(PACKAGE_THREE_DIR, 'entry.ts');
 const FILE_FOUR_ENTRY = join(PACKAGE_FOUR_DIR, 'entry.ts');
 const FILE_FIVE_ENTRY = join(PACKAGE_FIVE_DIR, 'entry.ts');
+// packages/six is imported only by packages/aliased, whose catch-all `*` alias
+// claims the specifier `six`. No file is behind the alias, and `six` is listed
+// in aliased's package.json, so the import falls through to the package.
+const FILE_SIX_ENTRY = join(MONOREPO_ROOT_DIR, 'packages', 'six', 'entry.ts');
+// packages/seven is imported only by packages/consumer/queryHint.ts, as
+// `seven?worker`
+const FILE_SEVEN_ENTRY = join(
+  MONOREPO_ROOT_DIR,
+  'packages',
+  'seven',
+  'entry.ts'
+);
 
 const MONOREPO_SETTINGS = {
   'import-integrity': {
@@ -155,6 +167,22 @@ export const AnotherBarrelExport = 2;
       settings: MONOREPO_SETTINGS,
     },
 
+    // --- An alias with no file behind it gives way to a listed package ---
+    {
+      code: `export const ImportedThroughAlias = 1;
+`,
+      filename: FILE_SIX_ENTRY,
+      settings: MONOREPO_SETTINGS,
+    },
+
+    // --- A query hint names no part of the package ---
+    {
+      code: `export const ImportedWithHint = 1;
+`,
+      filename: FILE_SEVEN_ENTRY,
+      settings: MONOREPO_SETTINGS,
+    },
+
     // --- Early return for files without their own entry points ---
     // `scratch.ts` is not in entryPointFiles, so `entryPointSpecifier` is
     // undefined and the rule hits the early-return branch before inspecting
@@ -249,6 +277,30 @@ export const SecondUnused = 2;
       filename: FILE_ONE_ENTRY,
       errors: [
         { messageId: 'noUnusedPackageExports', data: { name: 'default' } },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
+
+    // packages/aliased imports only ImportedThroughAlias from six
+    {
+      code: `export const ImportedThroughAlias = 1;
+export const NotImported = 2;
+`,
+      filename: FILE_SIX_ENTRY,
+      errors: [
+        { messageId: 'noUnusedPackageExports', data: { name: 'NotImported' } },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
+
+    // packages/consumer imports only ImportedWithHint from seven
+    {
+      code: `export const ImportedWithHint = 1;
+export const NotImported = 2;
+`,
+      filename: FILE_SEVEN_ENTRY,
+      errors: [
+        { messageId: 'noUnusedPackageExports', data: { name: 'NotImported' } },
       ],
       settings: MONOREPO_SETTINGS,
     },

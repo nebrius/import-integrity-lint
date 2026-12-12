@@ -16,10 +16,13 @@ Default: aliases in `tsconfig.json`
 
 `alias` defines a set of module specifier aliases. For example, if you use Next.js with its default configuration, you're probably familiar with the alias it creates: `@/` points to `src/`, such that a file inside of `src` can import `src/components/foo/index.ts` with `@/components/foo`.
 
-Import Integrity defaults to the values inside of `tsconfig.json`, if present, with a few limitations:
+Import Integrity defaults to the `paths` in `tsconfig.json`, if present, read the way TypeScript reads them: through `extends`, so a config's own `paths` replace its base's and an inherited `baseUrl` applies. There are a few limitations:
 
-- Aliases that point to files outside of `packageRootDir`, or point to a file whose path contains a component that is `node_modules`, `build`, `out`, `dist`, or starts with a `.` (unless exempted via [`defaultIgnoreOverrides`](#defaultignoreoverrides)), are ignored
+- Aliases that point to files outside of `packageRootDir` are ignored
 - Aliases with more than one file, e.g. `"@/": ["a.ts", "b.ts"]`, are ignored
+- Aliases whose key and file don't both end with a `*`, unless neither contains one, are ignored with a warning, e.g. `"@/*": ["./src/index.ts"]` or `"@/*.js": ["./src/*.js"]`
+
+An alias whose file doesn't exist yet, such as one into a folder of generated code, is kept, as TypeScript keeps it, and imports through it name no file until the file exists. Import Integrity warns about it. An alias into a folder Import Integrity never analyzes, such as `dist` or a folder whose name starts with a `.`, is kept too, and imports through it name no file.
 
 Example:
 
@@ -38,6 +41,8 @@ Example:
 ```
 
 Note: patterns with a single star after them will match any symbols/files that start with the symbol/filepath.
+
+When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
 
 ## `entryPointFiles`
 
@@ -68,7 +73,7 @@ Example:
 
 Entry points are inferred automatically if your `package.json` declares `exports` or `main` and one of the following is true:
 
-- Your `tsconfig.json` declares both `outDir` and `rootDir`, in which case Import Integrity maps the compiled output paths (what `package.json` points to) back to the source paths (what Import Integrity needs).
+- Your `tsconfig.json` declares both `outDir` and `rootDir`, itself or through `extends`, in which case Import Integrity maps the compiled output paths (what `package.json` points to) back to the source paths (what Import Integrity needs).
 - The file `package.json` points to has a `.ts`, `.mts`, or `.cts` extension, in which case the path is used directly.
 - The file `package.json` points to exists on disk as-is — e.g. a pure-JavaScript package whose `exports` reference source files directly — in which case the path is used directly. Declaration files (`.d.ts`, `.d.mts`, `.d.cts`) are excluded, since those are compiled artifacts.
 

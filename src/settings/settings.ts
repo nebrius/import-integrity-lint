@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, posix, resolve } from 'node:path';
 
 import type { Ignore } from 'ignore';
 import ignore from 'ignore';
@@ -9,7 +9,9 @@ import { escapeRegExp, isDeclarationFile } from '../util/code.js';
 import { exitWithError, exitWithInternalError } from '../util/error.js';
 import {
   getMonorepoPackages,
+  getRelativePathFromRoot,
   isPathWithinDir,
+  toDotRelativePath,
   trimTrailingPathSeparator,
 } from '../util/files.js';
 import { getSubpathEntry } from '../util/getSubpathEntry.js';
@@ -236,10 +238,8 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     userPackageSettings.defaultIgnoreOverrides ?? [];
 
   // Get TypeScript supplied settings
-  const { mapping, ...typeScriptSettings } = getTypeScriptSettings(
-    packageRootDir,
-    defaultIgnoreOverrides
-  );
+  const { mapping, ...typeScriptSettings } =
+    getTypeScriptSettings(packageRootDir);
 
   // Get package.json settings
   const { exports: packageJsonExports, ...packageJsonSettings } =
@@ -277,7 +277,15 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
       }
       // Exports under TypeScript's outDir get mapped back to source
       else if (mapping && isPathWithinDir(mapping.outDir, value, '/')) {
-        const baseFile = value.replace(mapping.outDir, mapping.rootDir);
+        // Joined, not concatenated, so that a rootDir of `./` (the config's
+        // own folder) gives `./src/index.js` and not `.//src/index.js`, which
+        // would match no entry point. Both sides use `/`, as exports do.
+        const baseFile = toDotRelativePath(
+          posix.join(
+            mapping.rootDir,
+            getRelativePathFromRoot(mapping.outDir, value)
+          )
+        );
         // Strip an extension. Treats `.d.ts`, `.d.mts`, `.d.cts` as single
         // units so the types-only-package case (`exports: { '.': { types:
         // './dist/index.d.ts' } }`, source at `./src/index.ts`) survives the

@@ -1,0 +1,6 @@
+{
+  "name": "same-folder-base",
+  "exports": {
+    ".": "./dist/index.js"
+  }
+}

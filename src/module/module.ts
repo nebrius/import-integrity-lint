@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, relative } from 'node:path';
+import { dirname } from 'node:path';
 
 import { TSError } from '@typescript-eslint/typescript-estree';
 import type { TSESTree } from '@typescript-eslint/utils';
@@ -200,7 +200,7 @@ export function initializePackage({
 
   if (packageRootDir !== repoRootDir) {
     debug(
-      `Initial computation files complete for ${relative(repoRootDir, packageRootDir)}`
+      `Initial computation files complete for ${getRelativePathFromRoot(repoRootDir, packageRootDir)}`
     );
   } else {
     debug(`Initial computation files complete :`);
@@ -308,12 +308,29 @@ export function updateCacheFromFileSystem({
     exitWithInternalError('Package info not initialized');
   }
 
-  // First update the dependencies list
+  // First update the dependency lists. Resolution reads them, so a list that
+  // actually changed re-resolves every file, the same as an added or deleted
+  // file. The base, resolved and analyzed package infos share this one map,
+  // so each new list is compared with the stored one before it is set. Only
+  // package.json files that exist are visited, so a deleted one keeps its
+  // list until the editor restarts.
+  let numDependencyChanges = 0;
   for (const packageJson of packageJsons) {
-    analyzedPackageInfo.availableThirdPartyDependencies.set(
-      dirname(packageJson),
-      getDependenciesFromPackageJson(packageJson)
-    );
+    const dir = dirname(packageJson);
+    const dependencies = getDependenciesFromPackageJson(packageJson);
+    const previousDependencies =
+      analyzedPackageInfo.availableThirdPartyDependencies.get(dir);
+    if (
+      !previousDependencies ||
+      previousDependencies.length !== dependencies.length ||
+      previousDependencies.some((dep, i) => dep !== dependencies[i])
+    ) {
+      numDependencyChanges++;
+      analyzedPackageInfo.availableThirdPartyDependencies.set(
+        dir,
+        dependencies
+      );
+    }
   }
 
   // We may have a list of added/deleted/modified files from the file system,
@@ -380,9 +397,10 @@ export function updateCacheFromFileSystem({
   // If we added or deleted any files, we fully recompute resolutions to take
   // these changes into account, since files may have been renamed. Renames are
   // especially tricky since it may just be an extension change(.js->.ts), and
-  // we might have already seen the new .ts file in a previous update.
+  // we might have already seen the new .ts file in a previous update. A changed
+  // dependency list can move any alias import, so it does the same.
   // TODO: it's probably possible to do a more performant+surgical recomputation
-  if (numDeletes || numAdditions) {
+  if (numDeletes || numAdditions || numDependencyChanges) {
     resolvedPackageInfo = computeResolvedInfo(basePackageInfo);
     resolvedPackageInfos.set(packageRootDir, resolvedPackageInfo);
   }
@@ -430,7 +448,7 @@ export function updateCacheFromFileSystem({
   }
 
   // Finally, recompute analyzed info
-  if (numDeletes || numAdditions | numModified) {
+  if (numDeletes || numAdditions || numModified || numDependencyChanges) {
     const analyzestart = performance.now();
     analyzedPackageInfo = computeAnalyzedInfo(resolvedPackageInfo);
     analyzedPackageInfos.set(packageRootDir, analyzedPackageInfo);
@@ -446,10 +464,10 @@ export function updateCacheFromFileSystem({
 
     const packageLabel =
       repoRootDir !== packageRootDir
-        ? ` for ${relative(repoRootDir, packageRootDir)}`
+        ? ` for ${getRelativePathFromRoot(repoRootDir, packageRootDir)}`
         : '';
     debug(
-      `Synchronized changes${packageLabel} from filesystem (deleted=${numDeletes.toLocaleString()} added=${numAdditions.toLocaleString()} modified=${numModified.toLocaleString()}):`
+      `Synchronized changes${packageLabel} from filesystem (deleted=${numDeletes.toLocaleString()} added=${numAdditions.toLocaleString()} modified=${numModified.toLocaleString()} dependencyLists=${numDependencyChanges.toLocaleString()}):`
     );
     debug(
       `  total:         ${formatMilliseconds(analyzeEnd - operationStart)}`
@@ -532,7 +550,9 @@ export function updateCacheForFile({
       initializeRepoInfo();
       const packageInfoEnd = performance.now();
 
-      debug(`Update for ${filePath.replace(packageRootDir, '')} complete:`);
+      debug(
+        `Update for ${getRelativePathFromRoot(packageRootDir, filePath)} complete:`
+      );
       debug(`  total:         ${formatMilliseconds(analyzeEnd - baseStart)}`);
       debug(`  base info:     ${formatMilliseconds(baseEnd - baseStart)}`);
       debug(
@@ -620,7 +640,7 @@ export function updateCacheForFile({
     initializeRepoInfo();
     const packageInfoEnd = performance.now();
 
-    debug(`${filePath.replace(repoRootDir, '')} add complete:`);
+    debug(`${getRelativePathFromRoot(repoRootDir, filePath)} add complete:`);
     debug(`  total:         ${formatMilliseconds(analyzeEnd - baseStart)}`);
     debug(`  base info:     ${formatMilliseconds(baseEnd - baseStart)}`);
     debug(`  resolved info: ${formatMilliseconds(resolveEnd - resolveStart)}`);

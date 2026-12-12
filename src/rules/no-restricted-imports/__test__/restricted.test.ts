@@ -574,6 +574,46 @@ export type * as e1star from '../e/e1';`,
         },
       ],
     },
+    // A query hint such as `?worker` is not part of the module specifier a
+    // restriction matches, and a URL's query is part of the URL
+    {
+      code: `import worker from 'some-pkg?worker';\nimport 'https://esm.sh/preact?dev';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'restrictedImport',
+          data: { message: `${FILE_A} is denied from importing some-pkg` },
+        },
+        {
+          messageId: 'restrictedImport',
+          data: {
+            message: `${FILE_A} is denied from importing https://esm.sh/preact?dev`,
+          },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'third-party',
+              moduleSpecifier: 'some-pkg',
+              denied: ['./a.ts'],
+            },
+            {
+              type: 'third-party',
+              moduleSpecifier: 'https://esm.sh/preact?dev',
+              denied: ['./a.ts'],
+            },
+          ],
+        },
+      ],
+    },
     {
       code: `import { b } from './b';\nimport { c } from './c';\nimport { fs } from 'node:fs';`,
       filename: FILE_A,

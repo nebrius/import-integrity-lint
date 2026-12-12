@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@/gen/*": ["./build/gen/*"],
+      "#site/content": ["./.velite"]
+    }
+  }
+}

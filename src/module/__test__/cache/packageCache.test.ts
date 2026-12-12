@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { jest } from '@jest/globals';
 import { parse } from '@typescript-eslint/typescript-estree';
@@ -715,4 +715,57 @@ it('Resolves a fixed alias to its target after the target is renamed', () => {
     CONFIG_TSX
   );
   _testOnlyResetPackageInfo();
+});
+
+it('Re-resolves every file when a dependency list changes', () => {
+  // A catch-all alias claims every bare specifier, and one with no file behind
+  // it gives way to a package listed in package.json
+  const settings: ParsedPackageSettings = {
+    ...packageSettings,
+    wildcardAliases: { '': TEST_PACKAGE_DIR + sep },
+  };
+  const CONSUMER = join(TEST_PACKAGE_DIR, 'consumer.ts');
+  const PACKAGE_JSON = join(TEST_PACKAGE_DIR, 'package.json');
+  function syncFromFileSystem() {
+    return updateCacheFromFileSystem({
+      repoRootDir: settings.repoRootDir,
+      packageRootDir: settings.packageRootDir,
+      changes: { added: [], modified: [], deleted: [] },
+      packageJsons: [PACKAGE_JSON],
+      packageSettings: settings,
+      operationStart: Date.now(),
+    });
+  }
+
+  _testOnlyResetPackageInfo();
+  initializePackage(settings);
+  try {
+    const contents = `import { x } from 'alias-miss-dep';\nconsole.log(x);`;
+    updateCacheForFile({
+      filePath: CONSUMER,
+      fileContents: contents,
+      ast: parseContents(contents),
+      packageSettings: settings,
+    });
+    expect(getCodeFile(CONSUMER).singleImports[0].resolvedModuleType).toBe(
+      'firstPartyOther'
+    );
+
+    writeFileSync(
+      PACKAGE_JSON,
+      JSON.stringify({ dependencies: { 'alias-miss-dep': '*' } })
+    );
+    expect(syncFromFileSystem()).toBe(true);
+    expect(getCodeFile(CONSUMER).singleImports[0].resolvedModuleType).toBe(
+      'thirdParty'
+    );
+
+    // The same list again changes nothing
+    expect(syncFromFileSystem()).toBe(false);
+  } finally {
+    if (existsSync(PACKAGE_JSON)) {
+      unlinkSync(PACKAGE_JSON);
+    }
+    _testOnlyResetPackageInfo();
+  }
 });

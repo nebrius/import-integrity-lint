@@ -36,16 +36,16 @@ function isDefaultIgnoredSegment(
 
 // Check if a path should be ignored by default because any of its segments is
 // a dot-prefixed name or one of DEFAULT_IGNORE_DIRECTORIES and is not exempted
-// via defaultIgnoreOverrides
+// via defaultIgnoreOverrides. Its callers are in this file, and it is exported
+// so that its cases can be tested without building a package for each.
+// eslint-disable-next-line import-integrity/no-test-only-imports
 export function isDefaultIgnoredPath(
   path: string,
   defaultIgnoreOverrides: string[]
 ) {
-  return path
-    .split(sep)
-    .some((segment) =>
-      isDefaultIgnoredSegment(segment, defaultIgnoreOverrides)
-    );
+  return splitPathIntoSegments(path).some((segment) =>
+    isDefaultIgnoredSegment(segment, defaultIgnoreOverrides)
+  );
 }
 
 // The per-package config file, and the base config at the root of a workspace
@@ -252,6 +252,11 @@ export async function getFiles(
 }
 
 const WINDOWS_ABSOLUTE_PATH_REGEX = /^[A-Z]:\\/;
+// A path that holds both `/` and `\` is indeterminate: Node.js accepts `/` as a
+// separator on Windows, so it could be a Windows path or a Unix path with a
+// backslash in a name, and the current OS doesn't settle it, since a codebase
+// can be checked out on either. Every path conversion goes through here, so
+// such a path is handled the same way everywhere.
 export function convertToUnixishPath(path: string) {
   if (path.includes('/') && path.includes('\\')) {
     exitWithInternalError(`Path ${path} contains both / and \\`);
@@ -263,6 +268,16 @@ export function convertToUnixishPath(path: string) {
     return path.replaceAll('\\', '/');
   }
   return path;
+}
+
+/**
+ * A relative path, as `path.relative()` or `path.posix.join()` returns one, in
+ * the form import specifiers and package.json exports use: `/` separators on
+ * every platform, and a leading `./` unless the path climbs out with `../`
+ */
+export function toDotRelativePath(relativePath: string) {
+  const path = convertToUnixishPath(relativePath);
+  return path === '..' || path.startsWith('../') ? path : `./${path}`;
 }
 
 export function trimTrailingPathSeparator(path: string) {
@@ -422,6 +437,40 @@ export function getDependenciesFromPackageJson(packageJsonPath: string) {
   }
 
   return dependencies;
+}
+
+/**
+ * Whether a bare specifier names a package listed in a package.json that
+ * covers the importing file, either exactly (`react`) or by reaching into it
+ * (`react/jsx-runtime`). With `countTypesPackage`, a listed DefinitelyTyped
+ * package for the exact specifier (`@types/react`) also counts, for imports
+ * that only need the package's types.
+ */
+export function isListedDependency({
+  availableThirdPartyDependencies,
+  filePath,
+  specifier,
+  countTypesPackage,
+}: {
+  availableThirdPartyDependencies: Map<string, string[]>;
+  filePath: string;
+  specifier: string;
+  countTypesPackage: boolean;
+}) {
+  for (const [dir, dependencies] of availableThirdPartyDependencies) {
+    if (
+      isPathWithinDir(dir, filePath) &&
+      dependencies.some(
+        (dependency) =>
+          specifier === dependency ||
+          specifier.startsWith(dependency + '/') ||
+          (countTypesPackage && `@types/${specifier}` === dependency)
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Get a potential list of files, skipping directories that are ignored by

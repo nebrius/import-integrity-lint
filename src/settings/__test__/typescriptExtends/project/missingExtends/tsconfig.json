@@ -1,0 +1,8 @@
+{
+  "extends": ["./missing.json", "no-such-package/tsconfig.json"],
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  }
+}

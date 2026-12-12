@@ -98,7 +98,8 @@ const EXPECTED_FILE_A: StrippedAnalyzedFileDetails = {
     },
     {
       type: 'singleImport',
-      moduleSpecifier: './g?raw',
+      moduleSpecifier: './g',
+      moduleSpecifierQuery: '?raw',
       importName: 'SourceCode',
       importAlias: 'SourceCode',
       isTypeImport: false,

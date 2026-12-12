@@ -1,7 +1,9 @@
-import { relative } from 'node:path';
-
 import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
 import { exitWithInternalError } from '../../util/error.js';
+import {
+  convertToUnixishPath,
+  getRelativePathFromRoot,
+} from '../../util/files.js';
 import {
   createRule,
   getESMInfo,
@@ -292,8 +294,11 @@ function renderCyclePath(
   if (!cycle || cycle.length === 0) {
     return '<cycle path unavailable>';
   }
+  // Every file in a cycle is in the package, so its label is relative to the
+  // package root, written with `/` on every platform
   const toLabel = (filePath: string) =>
-    relative(packageRootDir, filePath) || filePath;
+    convertToUnixishPath(getRelativePathFromRoot(packageRootDir, filePath)) ||
+    filePath;
 
   if (cycle.length <= CYCLE_PATH_DISPLAY_CAP + 1) {
     return cycle.map(toLabel).join(' → ');

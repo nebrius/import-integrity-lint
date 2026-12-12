@@ -58,6 +58,19 @@ ruleTester.run('require-node-prefix', requireNodePrefix, {
       output: `import fs from 'node:fs';`,
     },
     {
+      // A query hint is not part of the module specifier, and is kept
+      code: `import fs from 'fs?raw';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'missingNodePrefix' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+      output: `import fs from 'node:fs?raw';`,
+    },
+    {
       // Make sure quote style is retained
       code: `import fs from "fs";`,
       filename: FILE_A,

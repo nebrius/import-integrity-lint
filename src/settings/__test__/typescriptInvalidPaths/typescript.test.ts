@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { jest } from '@jest/globals';
 
@@ -8,12 +8,11 @@ import { getAllPackageSettings } from '../../settings.js';
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 
-// Regression: a single tsconfig `paths` entry pointing at a non-existent
-// location must not bring down the whole rule. Other valid aliases in the
-// same `paths` block should still be recorded; the invalid ones are warned
-// about and skipped (matching how other tsconfig issues in the same parser
-// are handled).
-it('Skips tsconfig paths entries that do not resolve to anything on disk', () => {
+// A tsconfig `paths` entry pointing at a location that doesn't exist must not
+// bring down the whole rule. tsc keeps such an entry, and imports through it
+// name no file, so it is kept and warned about. Its target may be created
+// later, as generated code is.
+it('Keeps tsconfig paths entries that do not resolve to anything on disk, with a warning', () => {
   const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
   // The implementation must not throw even though `@missing` and `@missing/*`
@@ -47,20 +46,25 @@ it('Skips tsconfig paths entries that do not resolve to anything on disk', () =>
     ignoreOverridePatterns: [],
     defaultIgnoreOverrides: [],
     testFilePatterns: [],
-    wildcardAliases: {},
+    wildcardAliases: {
+      '@missing/': join(TEST_PACKAGE_DIR, 'src', 'no-such-dir') + sep,
+    },
     fixedAliases: {
       // Stored as written. The resolver turns it into a file
       '@valid': join(TEST_PACKAGE_DIR, 'src', 'a'),
+      '@missing': join(TEST_PACKAGE_DIR, 'src', 'does-not-exist'),
     },
   };
   expect(packageSettings).toEqual(expected);
 
-  // Both invalid entries should have produced a warning.
+  // Both missing entries should have produced a warning, and the valid one
+  // none
   const warnings = warnSpy.mock.calls.map(([msg]) => msg as string);
   expect(
     warnings.some((m) => m.includes('@missing') && !m.includes('@missing/'))
   ).toBe(true);
   expect(warnings.some((m) => m.includes('@missing/'))).toBe(true);
+  expect(warnings.some((m) => m.includes('@valid'))).toBe(false);
 
   warnSpy.mockRestore();
 });

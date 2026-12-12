@@ -15,6 +15,24 @@ const FILE_LABEL = join(
   'Label.ts'
 );
 const FILE_STANDALONE = join(TEST_PACKAGE_DIR, 'standalone.ts');
+const FILE_ICON = join(
+  TEST_PACKAGE_DIR,
+  'src',
+  'components',
+  'internal',
+  'Icon.ts'
+);
+const FILE_BAZ = join(TEST_PACKAGE_DIR, 'src', 'components', 'x', 'baz.ts');
+// src/a/ holds both utils.ts and utils/index.ts
+const FILE_A_X = join(TEST_PACKAGE_DIR, 'src', 'a', 'x.ts');
+const FILE_A_UTILS_DEEP = join(
+  TEST_PACKAGE_DIR,
+  'src',
+  'a',
+  'utils',
+  'deep',
+  'x.ts'
+);
 
 const ruleTester = new RuleTester({
   languageOptions: {
@@ -26,7 +44,11 @@ const ruleTester = new RuleTester({
           'src/components/*.ts*',
           'src/utils/*.ts*',
           'src/components/internal/*.ts*',
+          'src/components/x/*.ts*',
+          'src/a/*.ts*',
+          'src/a/utils/deep/*.ts*',
         ],
+        maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 32,
       },
       tsconfigRootDir: TEST_PACKAGE_DIR,
     },
@@ -373,6 +395,219 @@ ruleTester.run(
         options: [{ mode: 'relative-if-local', minSharedPathDepth: 0 }],
         errors: [{ messageId: 'preferRelative' }],
         output: `import { helper } from '../utils/helper';\n`,
+      },
+    ],
+  }
+);
+
+// =============================================================================
+// A rewrite is reported only when the specifier it writes names the same file
+// as the one written, resolved the way the resolver resolves it. Towards an
+// alias, the rule tries a fixed alias, then each wildcard alias whose target
+// contains the file, longest target first, and writes the first that passes.
+// Locality is decided on the longest target alone.
+// =============================================================================
+
+function settingsWithAliases(alias: Record<string, string>) {
+  return {
+    'import-integrity': {
+      packageRootDir: TEST_PACKAGE_DIR,
+      alias,
+      mode: 'fix',
+    },
+  };
+}
+
+// `@/components/*` is the longer prefix, so it claims `@/components/Button`
+const LONGER_PREFIX_ELSEWHERE_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  '@/components/*': './elsewhere/*',
+});
+
+const NESTED_ALIAS_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  '@c/*': './src/components/*',
+});
+
+// `@c/x/*` is the longer prefix, so it claims `@c/x/foo`
+const THREE_ALIAS_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  '@c/*': './src/components/*',
+  '@c/x/*': './elsewhere/*',
+});
+
+// The resolver returns a Node builtin before it looks at any alias
+const BUILTIN_NAMED_ALIAS_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  constants: './src/constants.ts',
+});
+
+// As above, for a file local to src/components/x/baz.ts under `@/`
+const BUILTIN_NAMED_LOCAL_ALIAS_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  events: './src/components/x/foo.ts',
+});
+
+const FIXED_ALIAS_INSIDE_WILDCARD_SETTINGS = settingsWithAliases({
+  '@/*': './src/*',
+  '@button': './src/components/Button.ts',
+});
+
+for (const mode of ['always', 'relative-if-local'] as const) {
+  ruleTester.run(
+    `prefer-alias-imports (same file check, ${mode})`,
+    preferAliasImports,
+    {
+      valid: [
+        {
+          code: `import { Button } from './src/components/Button';\n`,
+          filename: FILE_STANDALONE,
+          settings: LONGER_PREFIX_ELSEWHERE_SETTINGS,
+          options: [{ mode }],
+        },
+        // `@/a/utils` would name utils.ts, not the folder's index
+        {
+          code: `import { utilsIndex } from '..';\n`,
+          filename: FILE_A_UTILS_DEEP,
+          settings: WILDCARD_SETTINGS,
+          options: [{ mode }],
+        },
+        // `@/` leaves nothing for the `*`, which tsc does not resolve
+        {
+          code: `import { index } from './src';\n`,
+          filename: FILE_STANDALONE,
+          settings: WILDCARD_SETTINGS,
+          options: [{ mode }],
+        },
+      ],
+      invalid: [
+        // A query hint is carried over, and the alias is found without it
+        {
+          code: `import { Button } from '../Button?raw';\n`,
+          filename: FILE_LABEL,
+          settings: FIXED_ALIAS_INSIDE_WILDCARD_SETTINGS,
+          options: [{ mode }],
+          errors: [{ messageId: 'preferAlias' }],
+          output: `import { Button } from '@button?raw';\n`,
+        },
+        // `constants` names the Node module, so the wildcard alias is next
+        {
+          code: `import { constants } from './constants';\n`,
+          filename: FILE_INDEX,
+          settings: BUILTIN_NAMED_ALIAS_SETTINGS,
+          options: [{ mode }],
+          errors: [{ messageId: 'preferAlias' }],
+          output: `import { constants } from '@/constants';\n`,
+        },
+        // `@c/` leaves nothing for the `*`, so `@/` is next
+        {
+          code: `import { components } from './components';\n`,
+          filename: FILE_INDEX,
+          settings: NESTED_ALIAS_SETTINGS,
+          options: [{ mode }],
+          errors: [{ messageId: 'preferAlias' }],
+          output: `import { components } from '@/components';\n`,
+        },
+      ],
+    }
+  );
+}
+
+ruleTester.run(
+  'prefer-alias-imports (same file check, always)',
+  preferAliasImports,
+  {
+    valid: [],
+    invalid: [
+      // `@c/x/foo` goes through `@c/x/*`, so `@/` is next
+      {
+        code: `import { foo } from './foo';\n`,
+        filename: FILE_BAZ,
+        settings: THREE_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+        errors: [{ messageId: 'preferAlias' }],
+        output: `import { foo } from '@/components/x/foo';\n`,
+      },
+      {
+        code: `import { foo } from './foo';\n`,
+        filename: FILE_BAZ,
+        settings: BUILTIN_NAMED_LOCAL_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+        errors: [{ messageId: 'preferAlias' }],
+        output: `import { foo } from '@/components/x/foo';\n`,
+      },
+    ],
+  }
+);
+
+ruleTester.run(
+  'prefer-alias-imports (same file check, relative-if-local)',
+  preferAliasImports,
+  {
+    valid: [
+      // `./utils` would name utils.ts, not the folder's index
+      {
+        code: `import { utilsIndex } from '@/a/utils/';\n`,
+        filename: FILE_A_X,
+        settings: WILDCARD_SETTINGS,
+      },
+      // A relative import of a file with a fixed alias is always rewritten to
+      // the alias, so the alias import is never rewritten back
+      {
+        code: `import { Button } from '@button';\n`,
+        filename: FILE_LABEL,
+        settings: FIXED_ALIAS_INSIDE_WILDCARD_SETTINGS,
+      },
+      {
+        code: `import { Button } from '@button?raw';\n`,
+        filename: FILE_LABEL,
+        settings: FIXED_ALIAS_INSIDE_WILDCARD_SETTINGS,
+      },
+      // Local through `@c/`, whatever alias would spell it
+      {
+        code: `import { foo } from './foo';\n`,
+        filename: FILE_BAZ,
+        settings: THREE_ALIAS_SETTINGS,
+      },
+      // The fixed alias names the Node module, and the wildcard spelling is
+      // local, so the import stays relative
+      {
+        code: `import { foo } from './foo';\n`,
+        filename: FILE_BAZ,
+        settings: BUILTIN_NAMED_LOCAL_ALIAS_SETTINGS,
+      },
+    ],
+    invalid: [
+      // The other direction of the case above
+      {
+        code: `import { foo } from '@/components/x/foo';\n`,
+        filename: FILE_BAZ,
+        settings: BUILTIN_NAMED_LOCAL_ALIAS_SETTINGS,
+        errors: [{ messageId: 'preferRelative' }],
+        output: `import { foo } from './foo';\n`,
+      },
+      // Written through `@/`, local through `@c/`. The relative path comes from
+      // the alias the specifier was written through.
+      {
+        code: `import { Label } from '@/components/internal/Label';\n`,
+        filename: FILE_ICON,
+        settings: NESTED_ALIAS_SETTINGS,
+        errors: [{ messageId: 'preferRelative' }],
+        output: `import { Label } from './Label';\n`,
+      },
+      {
+        code: `import { foo } from '@/components/x/foo';\n`,
+        filename: FILE_BAZ,
+        settings: THREE_ALIAS_SETTINGS,
+        errors: [{ messageId: 'preferRelative' }],
+        output: `import { foo } from './foo';\n`,
+      },
+      {
+        code: `import { foo } from '@/components/x/foo?raw';\n`,
+        filename: FILE_BAZ,
+        settings: THREE_ALIAS_SETTINGS,
+        errors: [{ messageId: 'preferRelative' }],
+        output: `import { foo } from './foo?raw';\n`,
       },
     ],
   }

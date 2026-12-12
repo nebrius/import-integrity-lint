@@ -620,13 +620,20 @@ console.log(x, y, load);`,
   });
 });
 
+// The hint is recorded apart from the specifier for every kind of statement, so
+// the specifier resolves as if the hint weren't there, a builtin included. A
+// URL's query is part of the address and stays in the specifier.
 it('Resolves Vite-style imports with query strings', () => {
   const baseInfo = makeBaseInfo();
 
   addBaseInfoForFile(
     {
       filePath: NEW_FILE_PATH,
-      fileContents: `import { b1 } from './one/b?raw';`,
+      fileContents: `import { b1 } from './one/b?raw';
+import 'https://esm.sh/preact?dev';
+import 'fs?raw';
+export { b1 as b2 } from './one/b?inline';
+console.log(b1, import('./one/b?url'));`,
       getEntryPointSpecifier: () => undefined,
       isExternallyImportedCheck: () => false,
     },
@@ -647,15 +654,49 @@ it('Resolves Vite-style imports with query strings', () => {
           importAlias: 'b1',
           importName: 'b1',
           isTypeImport: false,
-          moduleSpecifier: './one/b?raw',
+          moduleSpecifier: './one/b',
+          moduleSpecifierQuery: '?raw',
           resolvedModuleType: 'firstPartyCode',
           resolvedModulePath: FILE_B,
         },
       ],
       barrelImports: [],
-      dynamicImports: [],
-      sideEffectImports: [],
-      singleReexports: [],
+      dynamicImports: [
+        {
+          type: 'dynamicImport',
+          moduleSpecifier: './one/b',
+          moduleSpecifierQuery: '?url',
+          resolvedModuleType: 'firstPartyCode',
+          resolvedModulePath: FILE_B,
+        },
+      ],
+      sideEffectImports: [
+        {
+          type: 'sideEffectImport',
+          moduleSpecifier: 'https://esm.sh/preact?dev',
+          resolvedModuleType: 'thirdParty',
+        },
+        {
+          type: 'sideEffectImport',
+          moduleSpecifier: 'fs',
+          moduleSpecifierQuery: '?raw',
+          resolvedModuleType: 'builtin',
+        },
+      ],
+      singleReexports: [
+        {
+          type: 'singleReexport',
+          moduleSpecifier: './one/b',
+          moduleSpecifierQuery: '?inline',
+          importName: 'b1',
+          exportName: 'b2',
+          isTypeReexport: false,
+          isEntryPoint: false,
+          isExternallyImported: false,
+          resolvedModuleType: 'firstPartyCode',
+          resolvedModulePath: FILE_B,
+        },
+      ],
       barrelReexports: [],
     },
   });
@@ -745,7 +786,8 @@ it('Resolves an extensionless import when one code file shares a basename with a
 // The tests below lay out in-memory files in a folder of their own, resolve a
 // single statement against them, and describe the result relative to that
 // folder: `x.ts`, `x.js + x.d.ts` for a module and the declaration it reads,
-// or `unresolved`.
+// `unresolved` for first party with no file, or `third party` or `builtin`.
+// The package lists only `dependencies`.
 const LAYOUT_DIR = join(TEST_PACKAGE_DIR, 'layout');
 
 function resolveStatement(
@@ -755,15 +797,19 @@ function resolveStatement(
     consumer = 'consumer.ts',
     fixedAliases = {},
     wildcardAliases = {},
+    dependencies = [],
   }: {
     consumer?: string;
     fixedAliases?: Record<string, string>;
     wildcardAliases?: Record<string, string>;
+    dependencies?: string[];
   } = {}
 ) {
   const baseInfo = makeBaseInfo();
   Object.assign(baseInfo.fixedAliases, fixedAliases);
   Object.assign(baseInfo.wildcardAliases, wildcardAliases);
+  baseInfo.availableThirdPartyDependencies.clear();
+  baseInfo.availableThirdPartyDependencies.set(TEST_PACKAGE_DIR, dependencies);
   for (const file of layout) {
     const filePath = join(LAYOUT_DIR, file);
     if (isCodeFile(filePath)) {
@@ -805,6 +851,12 @@ function resolveStatement(
   ];
   if (rest.length) {
     throw new Error('Each statement should produce exactly one entry');
+  }
+  if (entry.resolvedModuleType === 'thirdParty') {
+    return 'third party';
+  }
+  if (entry.resolvedModuleType === 'builtin') {
+    return 'builtin';
   }
   if (!entry.resolvedModulePath) {
     return 'unresolved';
@@ -937,6 +989,19 @@ describe('Names of Object.prototype members', () => {
   ])('%j: %s resolves to %s', (layout, specifier, expected) => {
     expect(resolveStatement(layout, `import '${specifier}';`)).toBe(expected);
   });
+
+  // A bare specifier is looked up among the fixed aliases, which are a plain
+  // object, so it must match only an alias that was configured
+  it.each(['constructor', 'toString', 'hasOwnProperty', '__proto__'])(
+    '%s is third party with fixed aliases configured',
+    (specifier) => {
+      expect(
+        resolveStatement(['x.ts'], `import '${specifier}';`, {
+          fixedAliases: { '@x': join(LAYOUT_DIR, 'x.ts') },
+        })
+      ).toBe('third party');
+    }
+  );
 });
 
 describe('Unresolved', () => {
@@ -1083,5 +1148,99 @@ describe('Fixed aliases', () => {
         fixedAliases: { '@root': TEST_PACKAGE_DIR },
       })
     ).toBe(relative(LAYOUT_DIR, FILE_INDEX));
+  });
+});
+
+describe('Alias selection', () => {
+  // An exact alias first, else the wildcard alias with the longest prefix, in
+  // any declaration order, as in TypeScript's `paths`
+  const SRC = join(LAYOUT_DIR, 'src') + sep;
+  const E2E = join(LAYOUT_DIR, 'tests', 'e2e') + sep;
+  it.each([
+    ['shorter first', { '@/': SRC, '@/tests/': E2E }],
+    ['longer first', { '@/tests/': E2E, '@/': SRC }],
+  ])(
+    'resolves through the longest prefix, %s',
+    (_order, wildcardAliases: Record<string, string>) => {
+      expect(
+        resolveStatement(
+          ['tests/e2e/setup/helper.ts', 'src/tests/setup/helper.ts'],
+          `import '@/tests/setup/helper';`,
+          { wildcardAliases }
+        )
+      ).toBe('tests/e2e/setup/helper.ts');
+    }
+  );
+
+  it('never falls back to a shorter prefix', () => {
+    expect(
+      resolveStatement(
+        ['src/tests/setup/helper.ts'],
+        `import '@/tests/setup/helper';`,
+        { wildcardAliases: { '@/': SRC, '@/tests/': E2E } }
+      )
+    ).toBe('unresolved');
+  });
+
+  // tsc substitutes the `*` only with a non-empty match, so these name no
+  // file, and the alias still claims them
+  it.each([
+    ['@/', { '@/': SRC }],
+    ['@c/', { '@/': SRC, '@c/': join(SRC, 'components') + sep }],
+  ])(
+    '%s leaves nothing for the wildcard and is unresolved',
+    (specifier, wildcardAliases: Record<string, string>) => {
+      expect(
+        resolveStatement(
+          ['src/index.ts', 'src/components/index.ts'],
+          `import '${specifier}';`,
+          { wildcardAliases }
+        )
+      ).toBe('unresolved');
+    }
+  );
+
+  it('never falls back from an exact alias with no file to a wildcard', () => {
+    expect(
+      resolveStatement(['src/x.ts'], `import '@/x';`, {
+        wildcardAliases: { '@/': SRC },
+        fixedAliases: { '@/x': join(LAYOUT_DIR, 'fixed.ts') },
+      })
+    ).toBe('unresolved');
+  });
+
+  it('prefers an exact alias to a wildcard alias that also matches', () => {
+    expect(
+      resolveStatement(['fixed.ts', 'src/x.ts'], `import '@/x';`, {
+        wildcardAliases: { '@/': SRC },
+        fixedAliases: { '@/x': join(LAYOUT_DIR, 'fixed.ts') },
+      })
+    ).toBe('fixed.ts');
+  });
+});
+
+describe('An alias with no file behind it', () => {
+  // A catch-all alias claims every bare specifier. One with no file behind it
+  // gives way to a package listed in package.json, a listed `@types/` package
+  // included, and is otherwise first party with no file.
+  const CATCH_ALL = { '': join(LAYOUT_DIR, 'src') + sep };
+  const DEPENDENCIES = ['listed', '@types/typed-only'];
+  it.each([
+    [[], 'listed', 'third party'],
+    [[], 'listed/sub/path', 'third party'],
+    [[], 'typed-only', 'third party'],
+    [[], 'unlisted', 'unresolved'],
+    [['src/listed.ts'], 'listed', 'src/listed.ts'],
+    // A relative specifier never falls through
+    [[], './listed', 'unresolved'],
+    // A builtin is never claimed by an alias
+    [[], 'node:fs', 'builtin'],
+  ])('%j: %s resolves to %s', (layout, specifier, expected) => {
+    expect(
+      resolveStatement(layout, `import '${specifier}';`, {
+        wildcardAliases: CATCH_ALL,
+        dependencies: DEPENDENCIES,
+      })
+    ).toBe(expected);
   });
 });

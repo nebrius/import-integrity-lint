@@ -6,9 +6,15 @@ import type {
   AnalyzedSingleImport,
   AnalyzedSingleReexport,
 } from '../../types/analyzed.js';
+import { isUrlSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
-import { isPathWithinDir } from '../../util/files.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { isListedDependency } from '../../util/files.js';
+import {
+  createRule,
+  getESMInfo,
+  getLocFromRange,
+  isTypeOnly,
+} from '../util.js';
 
 // Every statement that carries a module specifier
 type Statement =
@@ -76,8 +82,51 @@ export const noUnresolvedImports = createRule({
       return true;
     }
 
+    // A third party specifier, imported or re-exported, must name a package
+    // listed in a package.json that covers this file. A type-only statement
+    // may instead be covered by the package's DefinitelyTyped entry, for
+    // someone who uses only the types without the implementation installed.
+    function reportUnlistedDependency(entry: Statement) {
+      // Only a dynamic import with no static specifier lacks one, and that
+      // never resolves as third party, nor does a relative specifier
+      /* istanbul ignore if */
+      if (
+        entry.moduleSpecifier === undefined ||
+        entry.moduleSpecifier.startsWith('.')
+      ) {
+        exitWithInternalError(
+          `Module specifier ${String(entry.moduleSpecifier)} was misclassified as a third party import`
+        );
+      }
+
+      // URL dependencies (Deno, k6, etc.) have no package.json entry
+      if (isUrlSpecifier(entry.moduleSpecifier)) {
+        return;
+      }
+
+      if (
+        isListedDependency({
+          availableThirdPartyDependencies:
+            packageInfo.availableThirdPartyDependencies,
+          filePath: context.filename,
+          specifier: entry.moduleSpecifier,
+          countTypesPackage: isTypeOnly(entry),
+        })
+      ) {
+        return;
+      }
+
+      context.report({
+        messageId: 'noTransientDependencies',
+        loc: getLocFromRange(context, entry.statementNodeRange),
+        data: {
+          specifier: entry.moduleSpecifier,
+        },
+      });
+    }
+
     // First check imports
-    outer: for (const importEntry of [
+    for (const importEntry of [
       ...fileInfo.singleImports,
       ...fileInfo.barrelImports,
       ...fileInfo.dynamicImports,
@@ -87,61 +136,8 @@ export const noUnresolvedImports = createRule({
         continue;
       }
 
-      // First, check if this is a third party dependency, and ensure that the dependency is listed
-      // in a package.json
       if (importEntry.resolvedModuleType === 'thirdParty') {
-        // Check if this is a URL dependency (Deno, k6, etc.)
-        if (
-          importEntry.moduleSpecifier?.startsWith('http://') ||
-          importEntry.moduleSpecifier?.startsWith('https://')
-        ) {
-          continue outer;
-        }
-
-        // Now check if this dependency is listed in package.json
-        for (const [
-          path,
-          deps,
-        ] of packageInfo.availableThirdPartyDependencies) {
-          if (
-            isPathWithinDir(path, context.filename) &&
-            deps.some(
-              (dep) =>
-                // Check if this is exactly the import specifier, e.g. 'react'
-                importEntry.moduleSpecifier === dep ||
-                // Check if this is a type import for a dep from DefinitelyTyped
-                // just in case someone is only using type imports w/o the
-                // implementation package installed. This checks the flag
-                // directly instead of calling `isTypeOnly`, because the `in`
-                // check also rules out dynamic imports, whose specifier can be
-                // undefined.
-                ('isTypeImport' in importEntry &&
-                  importEntry.isTypeImport &&
-                  `@types/${importEntry.moduleSpecifier}` === dep) ||
-                // Check if this is reaching into the package, e.g. 'react/path'
-                importEntry.moduleSpecifier?.startsWith(dep + '/')
-            )
-          ) {
-            continue outer;
-          }
-        }
-
-        // Quick sanity check to see if there was a bug
-        /* istanbul ignore if */
-        if (importEntry.moduleSpecifier?.startsWith('.')) {
-          exitWithInternalError(
-            `Module specifier ${importEntry.moduleSpecifier} was misclassified as a third party import`
-          );
-        }
-
-        // If we got here, we couldn't find a match in package.json, so error
-        context.report({
-          messageId: 'noTransientDependencies',
-          loc: getLocFromRange(context, importEntry.statementNodeRange),
-          data: {
-            specifier: importEntry.moduleSpecifier,
-          },
-        });
+        reportUnlistedDependency(importEntry);
         continue;
       }
 
@@ -171,6 +167,11 @@ export const noUnresolvedImports = createRule({
       ...fileInfo.barrelReexports,
     ]) {
       if (reportEmptySpecifier(reexportEntry)) {
+        continue;
+      }
+
+      if (reexportEntry.resolvedModuleType === 'thirdParty') {
+        reportUnlistedDependency(reexportEntry);
         continue;
       }
 

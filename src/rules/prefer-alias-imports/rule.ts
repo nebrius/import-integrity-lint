@@ -4,8 +4,16 @@ import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
+import { resolveModuleSpecifier } from '../../module/computeResolvedInfo.js';
+import type { BaseESMStatement } from '../../types/base.js';
+import { getAliasTarget } from '../../util/alias.js';
 import { findModuleFile } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
+import {
+  convertToUnixishPath,
+  splitPathIntoSegments,
+  toDotRelativePath,
+} from '../../util/files.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
 
 type ImportDeclaration = TSESTree.ImportDeclaration | TSESTree.ImportExpression;
@@ -25,23 +33,17 @@ const schema = z
 type Options = z.infer<typeof schema>;
 
 /**
- * Find the best matching wildcard alias for an absolute path.
- * Returns the entry with the longest (most specific) path match.
+ * The wildcard aliases whose target contains an absolute path, the longest
+ * (most specific) target first.
  */
-function findBestWildcardAlias(
+function getWildcardAliasesContaining(
   absolutePath: string,
   wildcardAliases: Record<string, string>
-): { symbol: string; path: string } | undefined {
-  let best: { symbol: string; path: string } | undefined;
-  for (const [symbol, path] of Object.entries(wildcardAliases)) {
-    if (
-      absolutePath.startsWith(path) &&
-      (!best || path.length > best.path.length)
-    ) {
-      best = { symbol, path };
-    }
-  }
-  return best;
+): Array<{ symbol: string; path: string }> {
+  return Object.entries(wildcardAliases)
+    .filter(([, path]) => absolutePath.startsWith(path))
+    .map(([symbol, path]) => ({ symbol, path }))
+    .sort((a, b) => b.path.length - a.path.length);
 }
 
 function getAliasInternalPathSegments(absolutePath: string, aliasPath: string) {
@@ -49,10 +51,7 @@ function getAliasInternalPathSegments(absolutePath: string, aliasPath: string) {
     return;
   }
 
-  return absolutePath
-    .slice(aliasPath.length)
-    .split(/[/\\]+/)
-    .filter(Boolean);
+  return splitPathIntoSegments(absolutePath.slice(aliasPath.length));
 }
 
 function getSharedPathDepth(
@@ -108,13 +107,15 @@ export const preferAliasImports = createRule<
       return {};
     }
 
-    const { fileInfo, packageInfo, packageSettings } = esmInfo;
+    const { fileInfo, packageInfo } = esmInfo;
     /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }
 
-    const { wildcardAliases, fixedAliases } = packageSettings;
+    // The aliases the resolver used, so that a specifier this rule writes and
+    // the check below that resolves it cannot disagree
+    const { wildcardAliases, fixedAliases } = packageInfo;
 
     // No aliases configured — nothing to enforce
     if (
@@ -130,7 +131,10 @@ export const preferAliasImports = createRule<
     } = context.options[0] ?? {};
 
     // Pre-compute the current file's "home alias" for relative-if-local mode
-    const homeAlias = findBestWildcardAlias(context.filename, wildcardAliases);
+    const homeAlias = getWildcardAliasesContaining(
+      context.filename,
+      wildcardAliases
+    ).at(0);
 
     // The file each fixed alias names. Aliases are stored as written, so each
     // is resolved against the package's files the same way an import through
@@ -145,7 +149,77 @@ export const preferAliasImports = createRule<
       }
     }
 
-    for (const importEntry of [
+    // Whether a file under a wildcard alias is local to the file being linted:
+    // the alias is this file's home alias, and the two share at least
+    // minSharedPathDepth folders inside it. The alias passed in is always the
+    // one with the longest target containing the file, in both directions, and
+    // never the one a specifier is spelled through, so "write this relative
+    // import through an alias" and "write this alias import relative" are
+    // exact opposites.
+    function isLocal(
+      resolvedModulePath: string,
+      alias: { symbol: string; path: string }
+    ) {
+      if (homeAlias === undefined || alias.symbol !== homeAlias.symbol) {
+        return false;
+      }
+      const sharedPathDepth = getSharedPathDepth(
+        context.filename,
+        resolvedModulePath,
+        homeAlias.path
+      );
+      return (
+        sharedPathDepth !== undefined && sharedPathDepth >= minSharedPathDepth
+      );
+    }
+
+    // Whether a specifier this rule would write names the same file as the
+    // one written. One path can name two files: `src/utils` is `src/utils.ts`
+    // through `@/utils`, and `src/utils/index.ts` through `..` from inside the
+    // folder. A fixed alias named after a Node builtin names the builtin. And
+    // a longer alias can claim the rewritten specifier. Resolving it the way
+    // the written one was resolved covers all of these.
+    function namesSameFile(specifier: string, resolvedModulePath: string) {
+      return (
+        resolveModuleSpecifier(packageInfo, context.filename, specifier)
+          .resolvedModulePath === resolvedModulePath
+      );
+    }
+
+    function reportRewrite(
+      { reportNodeRange, statementNodeRange }: BaseESMStatement,
+      messageId: 'preferAlias' | 'preferRelative',
+      moduleSpecifier: string,
+      newSpecifier: string
+    ) {
+      context.report({
+        messageId,
+        loc: getLocFromRange(context, reportNodeRange),
+        data:
+          messageId === 'preferAlias'
+            ? { alias: newSpecifier, relative: moduleSpecifier }
+            : { relative: newSpecifier, alias: moduleSpecifier },
+        fix(fixer) {
+          const sourceNode = context.sourceCode.getNodeByRangeIndex(
+            statementNodeRange[0]
+          ) as ImportDeclaration | ReexportDeclaration;
+          /* istanbul ignore if */
+          if (!('raw' in sourceNode.source)) {
+            exitWithInternalError(
+              `Property "raw" is missing in sourceNode.source`
+            );
+          }
+          // The specifier is recorded without a query hint such as `?raw`, so
+          // replacing it in the source text leaves the hint as written
+          return fixer.replaceText(
+            sourceNode.source,
+            sourceNode.source.raw.replace(moduleSpecifier, newSpecifier)
+          );
+        },
+      });
+    }
+
+    for (const statement of [
       ...fileInfo.singleImports,
       ...fileInfo.barrelImports,
       ...fileInfo.dynamicImports,
@@ -153,173 +227,107 @@ export const preferAliasImports = createRule<
       ...fileInfo.singleReexports,
       ...fileInfo.barrelReexports,
     ]) {
-      const { moduleSpecifier, resolvedModuleType, statementNodeRange } =
-        importEntry;
+      const { moduleSpecifier, resolvedModulePath } = statement;
 
-      if (
-        // A dynamic import with a non-literal specifier has nothing to rewrite
-        moduleSpecifier === undefined ||
-        (resolvedModuleType !== 'firstPartyCode' &&
-          resolvedModuleType !== 'firstPartyOther')
-      ) {
+      // Nothing to rewrite: a dynamic import with a non-literal specifier, or
+      // a statement that names no first party file
+      if (moduleSpecifier === undefined || resolvedModulePath === undefined) {
         continue;
       }
 
       if (moduleSpecifier.startsWith('.')) {
         // --- Relative import: check if it should use an alias ---
 
-        // Check fixed aliases first (exact resolvedModulePath match)
-        const { resolvedModulePath } = importEntry;
-        const matchedAliasName =
-          resolvedModulePath && fixedAliasByFile.get(resolvedModulePath);
-        let matchedAliasSymbol: string | undefined;
-        let matchedAliasPath: string | undefined;
-
-        // Check wildcard aliases
-        if (!matchedAliasName && resolvedModulePath) {
-          const match = findBestWildcardAlias(
-            resolvedModulePath,
-            wildcardAliases
+        // Any alias spelling that names the same file is a correct rewrite, so
+        // the candidates are tried in order and the first that passes wins: a
+        // fixed alias that names the file, which is never local, then the
+        // spelling through each wildcard alias containing the file, longest
+        // target first. Locality is decided before any wildcard spelling is
+        // tried, and on the longest target alone, so the import this branch
+        // reports is never one that the other branch would rewrite back.
+        const candidates: string[] = [];
+        const fixedAlias = fixedAliasByFile.get(resolvedModulePath);
+        if (fixedAlias !== undefined) {
+          candidates.push(fixedAlias);
+        }
+        const containingAliases = getWildcardAliasesContaining(
+          resolvedModulePath,
+          wildcardAliases
+        );
+        const longestAlias = containingAliases.at(0);
+        if (
+          longestAlias !== undefined &&
+          !(
+            mode === 'relative-if-local' &&
+            isLocal(resolvedModulePath, longestAlias)
+          )
+        ) {
+          const absoluteSpecifierPath = resolve(
+            dirname(context.filename),
+            moduleSpecifier
           );
-          if (match) {
-            matchedAliasSymbol = match.symbol;
-            matchedAliasPath = match.path;
+          for (const { symbol, path } of containingAliases) {
+            candidates.push(
+              symbol +
+                convertToUnixishPath(absoluteSpecifierPath.slice(path.length))
+            );
           }
         }
 
-        if (!matchedAliasName && !matchedAliasSymbol) {
-          continue;
+        const newSpecifier = candidates.find((candidate) =>
+          namesSameFile(candidate, resolvedModulePath)
+        );
+        if (newSpecifier !== undefined) {
+          reportRewrite(
+            statement,
+            'preferAlias',
+            moduleSpecifier,
+            newSpecifier
+          );
         }
-
-        const sharedPathDepth =
-          homeAlias &&
-          resolvedModulePath &&
-          matchedAliasSymbol === homeAlias.symbol &&
-          matchedAliasPath === homeAlias.path
-            ? getSharedPathDepth(
-                context.filename,
-                resolvedModulePath,
-                homeAlias.path
-              )
-            : undefined;
-
-        // In relative-if-local mode, skip if the files are local enough
-        if (mode === 'relative-if-local') {
-          if (matchedAliasName) {
-            // Fixed alias — always different from a wildcard home alias, so report
-          } else if (
-            homeAlias &&
-            matchedAliasSymbol === homeAlias.symbol &&
-            matchedAliasPath === homeAlias.path &&
-            sharedPathDepth !== undefined &&
-            sharedPathDepth >= minSharedPathDepth
-          ) {
-            continue;
-          }
-        }
-
-        let newSpecifier: string;
-        if (matchedAliasName) {
-          newSpecifier = matchedAliasName;
-        } else if (matchedAliasSymbol && matchedAliasPath) {
-          newSpecifier =
-            matchedAliasSymbol +
-            resolve(dirname(context.filename), moduleSpecifier).slice(
-              matchedAliasPath.length
-            );
-        } else {
-          continue;
-        }
-
-        context.report({
-          messageId: 'preferAlias',
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
-          data: { alias: newSpecifier, relative: moduleSpecifier },
-          fix(fixer) {
-            const sourceNode = context.sourceCode.getNodeByRangeIndex(
-              statementNodeRange[0]
-            ) as ImportDeclaration | ReexportDeclaration;
-            /* istanbul ignore if */
-            if (!('raw' in sourceNode.source)) {
-              exitWithInternalError(
-                `Property "raw" is missing in sourceNode.source`
-              );
-            }
-            return fixer.replaceText(
-              sourceNode.source,
-              sourceNode.source.raw.replace(moduleSpecifier, newSpecifier)
-            );
-          },
-        });
       } else if (mode === 'relative-if-local') {
         // --- Alias import: check if it should be relative ---
 
-        if (moduleSpecifier in fixedAliases) {
+        // The other branch always rewrites a relative import of a file that
+        // has a fixed alias, so rewriting the alias import here would make
+        // each branch's fix the other's error. The own-property test keeps a
+        // specifier such as `constructor` from matching Object.prototype.
+        if (Object.hasOwn(fixedAliases, moduleSpecifier)) {
           continue;
         }
 
-        if (!importEntry.resolvedModulePath) {
-          continue;
-        }
-
-        const matchedAlias = findBestWildcardAlias(
-          importEntry.resolvedModulePath,
+        const longestAlias = getWildcardAliasesContaining(
+          resolvedModulePath,
           wildcardAliases
+        ).at(0);
+        if (
+          longestAlias === undefined ||
+          !isLocal(resolvedModulePath, longestAlias)
+        ) {
+          continue;
+        }
+
+        // The path the specifier names through the alias it was written with,
+        // which need not be the alias that decided locality
+        const aliasTarget = getAliasTarget(moduleSpecifier, packageInfo);
+        /* istanbul ignore if */
+        if (aliasTarget === undefined) {
+          exitWithInternalError(
+            `Module specifier ${moduleSpecifier} resolved as first party through no alias`
+          );
+        }
+        const newSpecifier = toDotRelativePath(
+          relative(dirname(context.filename), aliasTarget)
         );
 
-        const sharedPathDepth =
-          homeAlias && matchedAlias && matchedAlias.path === homeAlias.path
-            ? getSharedPathDepth(
-                context.filename,
-                importEntry.resolvedModulePath,
-                homeAlias.path
-              )
-            : undefined;
-
-        if (
-          matchedAlias &&
-          homeAlias &&
-          matchedAlias.symbol === homeAlias.symbol &&
-          matchedAlias.path === homeAlias.path &&
-          sharedPathDepth !== undefined &&
-          sharedPathDepth >= minSharedPathDepth
-        ) {
-          let newSpecifier = relative(
-            dirname(context.filename),
-            resolve(
-              matchedAlias.path,
-              moduleSpecifier.slice(matchedAlias.symbol.length)
-            )
+        if (namesSameFile(newSpecifier, resolvedModulePath)) {
+          reportRewrite(
+            statement,
+            'preferRelative',
+            moduleSpecifier,
+            newSpecifier
           );
-          if (!newSpecifier.startsWith('.')) {
-            newSpecifier = './' + newSpecifier;
-          }
-
-          context.report({
-            messageId: 'preferRelative',
-            loc: getLocFromRange(context, importEntry.reportNodeRange),
-            data: { relative: newSpecifier, alias: moduleSpecifier },
-            fix(fixer) {
-              const sourceNode = context.sourceCode.getNodeByRangeIndex(
-                statementNodeRange[0]
-              ) as ImportDeclaration | ReexportDeclaration;
-              /* istanbul ignore if */
-              if (!('raw' in sourceNode.source)) {
-                exitWithInternalError(
-                  `Property "raw" is missing in sourceNode.source`
-                );
-              }
-              return fixer.replaceText(
-                sourceNode.source,
-                sourceNode.source.raw.replace(moduleSpecifier, newSpecifier)
-              );
-            },
-          });
         }
-
-        // Fixed aliases that match the home alias scope could also be flagged,
-        // but fixed aliases are exact-match by nature — they don't have a
-        // "scope" in the same way. We leave them alone.
       }
     }
 

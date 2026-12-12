@@ -9,6 +9,7 @@ import {
   getRelativePathFromRoot,
   isDefaultIgnoredPath,
   splitPathIntoSegments,
+  toDotRelativePath,
   trimTrailingPathSeparator,
 } from '../files.js';
 
@@ -263,6 +264,18 @@ it('Can convert to unixish path', () => {
   expect(convertToUnixishPath('/a/b/c')).toEqual('/a/b/c');
   expect(convertToUnixishPath('a\\b\\c')).toEqual('a/b/c');
   expect(convertToUnixishPath('C:\\a\\b\\c')).toEqual('/a/b/c');
+});
+
+it('Can format a relative path the way specifiers and exports write it', () => {
+  expect(toDotRelativePath('src/a.ts')).toEqual('./src/a.ts');
+  expect(toDotRelativePath('src\\a.ts')).toEqual('./src/a.ts');
+  expect(toDotRelativePath('../src/a.ts')).toEqual('../src/a.ts');
+  expect(toDotRelativePath('..\\src\\a.ts')).toEqual('../src/a.ts');
+  expect(toDotRelativePath('..')).toEqual('..');
+  expect(toDotRelativePath('')).toEqual('./');
+  // A name that starts with a dot is still inside the folder
+  expect(toDotRelativePath('.hidden/a.ts')).toEqual('./.hidden/a.ts');
+  expect(toDotRelativePath('..a.ts')).toEqual('./..a.ts');
 });
 
 it('Can trim trailing path separators', () => {

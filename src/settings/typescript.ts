@@ -1,14 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
 
 import ts from 'typescript';
 
-import {
-  isDefaultIgnoredPath,
-  isPathWithinDir,
-  resolveModulePathOnDisk,
-} from '../util/files.js';
+import { resolveModulePathOnDisk, toDotRelativePath } from '../util/files.js';
 import { warn } from '../util/logging.js';
 import type { PackageSettings } from './user.js';
 
@@ -27,8 +22,7 @@ type ExtendedTypeScriptSettings = Pick<PackageSettings, 'alias'> & {
 };
 
 export function getTypeScriptSettings(
-  packageRootDir: string,
-  defaultIgnoreOverrides: string[]
+  packageRootDir: string
 ): ExtendedTypeScriptSettings {
   // Read in the file. Note: we don't support the full breadth of tsconfigs,
   // notably we don't support multiple nested configs and only look at the
@@ -47,10 +41,7 @@ export function getTypeScriptSettings(
     };
   }
 
-  const { alias, rootDir, outDir } = parseTsConfig(
-    configPath,
-    defaultIgnoreOverrides
-  );
+  const { alias, rootDir, outDir } = parseTsConfig(configPath);
 
   if (rootDir && outDir) {
     return {
@@ -68,7 +59,9 @@ export function getTypeScriptSettings(
   }
 }
 
-// Normalize a path to be a relative path that starts with ./ or ../
+// Make an absolute path from the parsed config relative to the config's folder,
+// in the form package.json exports use: starting with ./ or ../ and with /
+// separators on every platform, since the mapping compares the two
 function normalizePath(
   path: string | undefined,
   configPath: string
@@ -76,48 +69,49 @@ function normalizePath(
   if (!path) {
     return undefined;
   }
-  // If absolute, make it relative to the tsconfig location first
-  if (isAbsolute(path)) {
-    path = relative(dirname(configPath), path);
-  }
-
-  // Now check if it's the shortform of a relative path
-  if (!path.startsWith('./') && !path.startsWith('../')) {
-    path = './' + path;
-  }
-
-  // Otherwise, return as-is
-  return path;
+  return toDotRelativePath(relative(dirname(configPath), path));
 }
 
-// Find what a tsconfig `paths` entry names on disk, to decide whether to keep
-// the alias. The alias itself is stored as written, and the resolver turns it
-// into a file at each resolution.
+// Whether a tsconfig `paths` entry names anything on disk yet. It only decides
+// whether to warn: the alias is kept either way, and the resolver turns it into
+// a file at each resolution.
 //
-// - Wildcard entries (`@/*` -> `src/*`) keep the `*`; we only verify that the
-//   directory portion exists, since the wildcard is substituted at import
-//   resolution time.
+// - A wildcard entry ends in `*` (the caller drops any other) and is a string
+//   substitution, so the text before the `*` need not be a folder: both
+//   `src/*` and `src/icon-*` name something when `src/` exists.
 // - Any other entry names a module the same way an import does (see
 //   `resolveModulePathOnDisk`).
-//
-// Returns `undefined` if nothing on disk matches, so the caller can skip the
-// alias instead of throwing.
-function resolveTsConfigPathEntry(
-  absolutePathEntry: string
-): string | undefined {
-  if (absolutePathEntry.includes('*')) {
-    return existsSync(absolutePathEntry.replace('*', ''))
-      ? absolutePathEntry
-      : undefined;
+function tsConfigPathEntryExists(absolutePathEntry: string) {
+  if (absolutePathEntry.endsWith('*')) {
+    const prefix = absolutePathEntry.slice(0, -1);
+    const folder = prefix.endsWith(sep) ? prefix : dirname(prefix);
+    return statSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? false;
   }
-  return resolveModulePathOnDisk(absolutePathEntry);
+  return resolveModulePathOnDisk(absolutePathEntry) !== undefined;
 }
 
-function parseTsConfig(
-  configPath: string,
-  defaultIgnoreOverrides: string[],
-  projectRootDir?: string
-): TypeScriptSettings {
+// What the parser reports about a config's `extends` chain, by diagnostic code.
+// Every other diagnostic is ignored, including "no inputs found" (18003),
+// which the host below causes on purpose by listing no source files.
+const EXTENDS_NOT_FOUND_CODES = new Set([
+  // A package name, or a relative path written without `.json`
+  6053,
+  // A relative path written with `.json`
+  5083,
+  // A chain that leads back to a config already in it
+  18000,
+]);
+// A JSON syntax error in a config the chain extends. The parser still returns
+// the rest of the chain's settings, so without a warning it would be silent.
+function isSyntaxErrorCode(code: number) {
+  return code >= 1000 && code < 2000;
+}
+
+// Read the config's own settings and those it inherits through `extends`, the
+// way tsc does, so a child's `paths` replace its base's, an inherited `baseUrl`
+// applies, `extends` may be an array, and `${configDir}` is substituted. Only
+// TypeScript's config parser is used here, never its module resolver.
+function parseTsConfig(configPath: string): TypeScriptSettings {
   const config = ts.readConfigFile(configPath, (file) =>
     readFileSync(file, 'utf-8')
   );
@@ -147,102 +141,94 @@ function parseTsConfig(
     return {};
   }
 
-  const packageRootDir = normalizePath(
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
-    config.config?.compilerOptions?.rootDir,
+  // The host reads config files and lists no source files, so following the
+  // chain scans nothing. Paths in the result are absolute.
+  const { options, errors } = ts.parseJsonConfigFileContent(
+    config.config,
+    {
+      useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+      fileExists: ts.sys.fileExists.bind(ts.sys),
+      readFile: ts.sys.readFile.bind(ts.sys),
+      readDirectory: () => [],
+    },
+    dirname(configPath),
+    undefined,
     configPath
   );
-  const absoluteRootDir =
-    projectRootDir ??
-    (packageRootDir && join(dirname(configPath), packageRootDir));
-
-  const outDir = normalizePath(
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
-    config.config?.compilerOptions?.outDir,
-    configPath
-  );
-
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-  const configExtends = config.config?.extends as string | undefined;
-  let baseConfig: TypeScriptSettings = {};
-  if (typeof configExtends === 'string') {
-    // Check if this is a relative path or package path
-    if (configExtends.startsWith('.')) {
-      baseConfig = parseTsConfig(
-        resolve(dirname(configPath), configExtends),
-        defaultIgnoreOverrides,
-        absoluteRootDir
+  // A config with several syntax errors is reported once, for its first
+  const filesWithSyntaxErrors = new Set<string>();
+  for (const { code, file, messageText } of errors) {
+    const errorText = ts.flattenDiagnosticMessageText(messageText, ' ');
+    if (EXTENDS_NOT_FOUND_CODES.has(code)) {
+      warn(
+        `Could not follow tsconfig extends in ${configPath}, its own settings still apply:\n  ${errorText}`
       );
-    } else {
-      // Package path - resolve using Node.js module resolution
-      const require = createRequire(configPath);
-      try {
-        const resolvedPath = require.resolve(configExtends);
-        baseConfig = parseTsConfig(
-          resolvedPath,
-          defaultIgnoreOverrides,
-          absoluteRootDir
-        );
-      } catch {
+    } else if (isSyntaxErrorCode(code)) {
+      const fileName = file?.fileName ?? configPath;
+      if (!filesWithSyntaxErrors.has(fileName)) {
+        filesWithSyntaxErrors.add(fileName);
         warn(
-          `Could not resolve tsconfig extends path "${configExtends}" in ${configPath}`
+          `TypeScript config ${fileName} has a syntax error, so settings read from it may be incomplete:\n  ${errorText}`
         );
       }
     }
   }
 
-  let baseUrl =
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    (config.config?.compilerOptions?.baseUrl as string | undefined) ??
-    dirname(configPath);
-
-  if (!isAbsolute(baseUrl)) {
-    baseUrl = resolve(dirname(configPath), baseUrl);
-  }
-
-  const paths =
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-    (config.config?.compilerOptions?.paths as
-      | Record<string, string[]>
-      | undefined) ?? {};
+  // tsc resolves `paths` against `baseUrl` when one is set anywhere in the
+  // chain, and otherwise against the folder of the config that declared
+  // `paths`. The parser records that folder as `pathsBasePath`, which is not
+  // in TypeScript's public types. `baseUrl` is deprecated as of TypeScript 6,
+  // and tsc still applies it in configs that set it.
+  const pathsBaseDir =
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    options.baseUrl ??
+    (typeof options.pathsBasePath === 'string'
+      ? options.pathsBasePath
+      : dirname(configPath));
 
   const parsedPaths: Record<string, string> = {};
-  for (const [symbol, path] of Object.entries(paths)) {
+  for (const [symbol, path] of Object.entries(options.paths ?? {})) {
     if (path.length !== 1) {
       warn(
         `import-integrity only supports tsconfig.compilerOptions.paths entries with exactly one path. ${symbol} in ${configPath} will be ignored.`
       );
       continue;
     }
-
-    const absolutePathEntry = resolve(baseUrl, path[0]);
-    const resolvedPathEntry = resolveTsConfigPathEntry(absolutePathEntry);
-    if (!resolvedPathEntry) {
-      // TypeScript's own behavior is to silently skip paths that don't resolve
-      // to anything on disk, since the entry might still be valid for IDEs or
-      // other tooling. Match that with a warning so a single iffy alias does
-      // not take down the whole rule.
+    // An alias substitutes a wildcard only at the end, and on both sides or on
+    // neither. tsc accepts other shapes, which the alias settings would reject
+    // as a configuration error, so they are dropped here instead.
+    const [target] = path;
+    if (
+      (symbol.includes('*') && !symbol.endsWith('*')) ||
+      (target.includes('*') && !target.endsWith('*')) ||
+      symbol.endsWith('*') !== target.endsWith('*')
+    ) {
       warn(
-        `tsconfig path "${path[0]}", resolved as "${absolutePathEntry}", does not exist; alias "${symbol}" in ${configPath} will be ignored`
+        `import-integrity only supports tsconfig.compilerOptions.paths entries whose key and path both end with "*", or neither contains one. ${symbol} in ${configPath} will be ignored.`
       );
       continue;
     }
-    if (
-      !isPathWithinDir(
-        absoluteRootDir ?? dirname(configPath),
-        resolvedPathEntry
-      ) ||
-      isDefaultIgnoredPath(resolvedPathEntry, defaultIgnoreOverrides)
-    ) {
-      continue;
+
+    // tsc keeps an entry whose target doesn't exist, and imports through it
+    // name no file, so the alias is kept too. It still claims its specifiers,
+    // and a target created later, such as generated code, is found. An alias
+    // into a folder that is never analyzed, such as dist or node_modules, is
+    // kept for the same reason, and imports through it name no file. One
+    // outside the package is dropped later, with aliases from every other
+    // source (see settings.ts).
+    const absolutePathEntry = resolve(pathsBaseDir, target);
+    if (!tsConfigPathEntryExists(absolutePathEntry)) {
+      warn(
+        `tsconfig path "${target}" for alias "${symbol}" in ${configPath} does not exist (resolved as "${absolutePathEntry}"), so imports through the alias name no file until it does`
+      );
     }
 
     parsedPaths[symbol] = absolutePathEntry;
   }
 
   return {
-    alias: { ...parsedPaths, ...baseConfig.alias },
-    rootDir: packageRootDir,
-    outDir,
+    alias: parsedPaths,
+    rootDir: normalizePath(options.rootDir, configPath),
+    outDir: normalizePath(options.outDir, configPath),
   };
 }

@@ -1,5 +1,7 @@
 import { extname, join } from 'node:path';
 
+import type { BaseModuleSpecifierQuery } from '../types/base.js';
+
 const CODE_EXTENSIONS = [
   '.ts',
   '.tsx',
@@ -132,6 +134,36 @@ export function getDeclarationPathFor(
     return undefined;
   }
   return implementationPath.slice(0, -extension.length) + declarationExtension;
+}
+
+/**
+ * Whether a module specifier is a URL, as Deno, k6 and browsers allow. No
+ * package.json lists one, and its query is part of the address.
+ */
+export function isUrlSpecifier(moduleSpecifier: string) {
+  return (
+    moduleSpecifier.startsWith('http://') ||
+    moduleSpecifier.startsWith('https://')
+  );
+}
+
+/**
+ * A module specifier as written, split the way phase 1 records it: the part
+ * that names a module, and a query hint such as Vite's `?raw`, which names
+ * nothing. The hint keeps its `?` and is absent when there is none. A URL is
+ * kept whole, since its query is part of the address.
+ */
+export function splitSpecifierQuery(
+  moduleSpecifierAsWritten: string
+): { moduleSpecifier: string } & BaseModuleSpecifierQuery {
+  const queryStart = moduleSpecifierAsWritten.indexOf('?');
+  if (queryStart === -1 || isUrlSpecifier(moduleSpecifierAsWritten)) {
+    return { moduleSpecifier: moduleSpecifierAsWritten };
+  }
+  return {
+    moduleSpecifier: moduleSpecifierAsWritten.slice(0, queryStart),
+    moduleSpecifierQuery: moduleSpecifierAsWritten.slice(queryStart),
+  };
 }
 
 export function getTextForRange(fileContents: string, range: [number, number]) {

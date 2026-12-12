@@ -3,6 +3,9 @@
   "compilerOptions": {
     "rootDir": "src",
     "paths": {
+      "@/*": ["src/*"],
+      "@a": ["src/a.ts"],
+      "@two": ["src/a.ts", "src/b.ts"],
       "@foo": ["node_modules/foo/a.ts"]
     }
   }
