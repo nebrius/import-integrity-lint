@@ -131,9 +131,16 @@ export function resolveModuleSpecifier(
   // A module the runtime provides under a fixed name: one of Node's, or Bun's
   // `bun`, which Bun's docs have projects use without listing. These are
   // tested before aliases, so no alias can claim them.
-  if (isNodeBuiltinSpecifier(moduleSpecifier) || moduleSpecifier === 'bun') {
+  if (isNodeBuiltinSpecifier(moduleSpecifier)) {
     return {
       resolvedModuleType: 'builtin',
+      builtinProvider: 'node',
+    };
+  }
+  if (moduleSpecifier === 'bun') {
+    return {
+      resolvedModuleType: 'builtin',
+      builtinProvider: 'bun',
     };
   }
 
@@ -146,13 +153,20 @@ export function resolveModuleSpecifier(
   if (firstPartyPath === undefined) {
     // A specifier with a prefix that no alias claimed names a module a
     // runtime or bundler plugin provides (`bun:test`, `astro:content`,
-    // `virtual:pwa-register`), since no package name can contain a colon. A
-    // URL (`http:`, `https:`, `file:` or `data:`) is third party.
+    // `virtual:pwa-register`), since no package name can contain a colon. The
+    // prefix names its provider. A URL (`http:`, `https:`, `file:` or `data:`)
+    // is third party.
+    if (
+      hasSpecifierPrefix(moduleSpecifier) &&
+      !isUrlSpecifier(moduleSpecifier)
+    ) {
+      return {
+        resolvedModuleType: 'builtin',
+        builtinProvider: moduleSpecifier.slice(0, moduleSpecifier.indexOf(':')),
+      };
+    }
     return {
-      resolvedModuleType:
-        hasSpecifierPrefix(moduleSpecifier) && !isUrlSpecifier(moduleSpecifier)
-          ? 'builtin'
-          : 'thirdParty',
+      resolvedModuleType: 'thirdParty',
     };
   }
 

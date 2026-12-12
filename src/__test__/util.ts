@@ -32,6 +32,13 @@ import type {
   ResolvedSingleReexport,
 } from '../types/resolved.js';
 
+// Omit applied to each member of a union on its own. A plain Omit keeps only
+// the keys that every member shares, so it would drop a field that only one
+// variant of `resolvedModuleType` has, such as `builtinProvider`
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
 type StrippedFileDetails<
   OtherFileDetails extends BaseOtherFileDetails,
   CodeFileDetails extends BaseCodeFileDetails,
@@ -44,7 +51,7 @@ type StrippedFileDetails<
   BarrelReexport extends BaseBarrelReexport,
 > =
   | OtherFileDetails
-  | (Omit<
+  | (DistributiveOmit<
       CodeFileDetails,
       | 'singleImports'
       | 'barrelImports'
@@ -56,23 +63,37 @@ type StrippedFileDetails<
       | 'lastUpdatedAt'
     > & {
       singleImports: Array<
-        Omit<SingleImport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<SingleImport, 'statementNodeRange' | 'reportNodeRange'>
       >;
       barrelImports: Array<
-        Omit<BarrelImport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<BarrelImport, 'statementNodeRange' | 'reportNodeRange'>
       >;
       dynamicImports: Array<
-        Omit<DynamicImport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<
+          DynamicImport,
+          'statementNodeRange' | 'reportNodeRange'
+        >
       >;
       sideEffectImports: Array<
-        Omit<SideEffectImport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<
+          SideEffectImport,
+          'statementNodeRange' | 'reportNodeRange'
+        >
       >;
-      exports: Array<Omit<Export, 'statementNodeRange' | 'reportNodeRange'>>;
+      exports: Array<
+        DistributiveOmit<Export, 'statementNodeRange' | 'reportNodeRange'>
+      >;
       singleReexports: Array<
-        Omit<SingleReexport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<
+          SingleReexport,
+          'statementNodeRange' | 'reportNodeRange'
+        >
       >;
       barrelReexports: Array<
-        Omit<BarrelReexport, 'statementNodeRange' | 'reportNodeRange'>
+        DistributiveOmit<
+          BarrelReexport,
+          'statementNodeRange' | 'reportNodeRange'
+        >
       >;
     });
 
@@ -107,7 +128,7 @@ export type StrippedResolvedFileDetails = StrippedFileDetails<
 // deep and never recurse back through the import graph. These types are the
 // expectation-side mirror of that stripping, so the matcher and the types
 // always agree on what an origin contains.
-type StrippedOrigin<T> = Omit<
+type StrippedOrigin<T> = DistributiveOmit<
   T,
   | 'statementNodeRange'
   | 'reportNodeRange'
@@ -125,7 +146,7 @@ type StrippedAnyOrigin =
   | StrippedOrigin<AnalyzedBarrelReexport>
   | StrippedOrigin<AnalyzedDynamicImport>;
 
-type StrippedAnalyzedExport = Omit<
+type StrippedAnalyzedExport = DistributiveOmit<
   AnalyzedExport,
   | 'statementNodeRange'
   | 'reportNodeRange'
@@ -133,7 +154,7 @@ type StrippedAnalyzedExport = Omit<
   | 'barrelImportedBy'
   | 'externallyImportedBy'
 >;
-type StrippedAnalyzedBarrelReexport = Omit<
+type StrippedAnalyzedBarrelReexport = DistributiveOmit<
   AnalyzedBarrelReexport,
   | 'statementNodeRange'
   | 'reportNodeRange'
@@ -162,13 +183,13 @@ type StrippedExternallyImportedBy = Array<{
 export type StrippedAnalyzedFileDetails = StrippedFileDetails<
   AnalyzedOtherFileDetails,
   AnalyzedCodeFileDetails,
-  Omit<AnalyzedSingleImport, 'rootExportEntry'> & {
+  DistributiveOmit<AnalyzedSingleImport, 'rootExportEntry'> & {
     rootExportEntry?: StrippedAnalyzedExport | StrippedAnalyzedBarrelReexport;
   },
   AnalyzedBarrelImport,
   AnalyzedDynamicImport,
   AnalyzedSideEffectImport,
-  Omit<
+  DistributiveOmit<
     AnalyzedExport,
     'importedBy' | 'barrelImportedBy' | 'externallyImportedBy'
   > & {
@@ -176,7 +197,7 @@ export type StrippedAnalyzedFileDetails = StrippedFileDetails<
     barrelImportedBy?: StrippedBarrelImportedBy;
     externallyImportedBy?: StrippedExternallyImportedBy;
   },
-  Omit<
+  DistributiveOmit<
     AnalyzedSingleReexport,
     | 'rootExportEntry'
     | 'importedBy'
@@ -188,7 +209,7 @@ export type StrippedAnalyzedFileDetails = StrippedFileDetails<
     externallyImportedBy?: StrippedExternallyImportedBy;
     rootExportEntry?: StrippedAnalyzedExport | StrippedAnalyzedBarrelReexport;
   },
-  Omit<
+  DistributiveOmit<
     AnalyzedBarrelReexport,
     | 'rootExportEntry'
     | 'importedBy'

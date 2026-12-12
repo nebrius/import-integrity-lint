@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { RuleTester } from '@typescript-eslint/rule-tester';
 
-import { noNodeBuiltins } from '../rule.js';
+import { noBuiltinModules } from '../rule.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'a.ts');
@@ -18,7 +18,7 @@ const ruleTester = new RuleTester({
   },
 });
 
-ruleTester.run('no-node-builtins', noNodeBuiltins, {
+ruleTester.run('no-builtin-modules', noBuiltinModules, {
   valid: [
     // First-party import
     {
@@ -42,6 +42,46 @@ ruleTester.run('no-node-builtins', noNodeBuiltins, {
         },
       },
     },
+    // Node's modules, with or without the prefix, are `node`'s
+    {
+      code: `import fs from 'fs';
+import { join } from 'node:path';
+import x from 'node:not-yet-a-module';`,
+      filename: FILE_A,
+      options: [{ allow: 'node' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // The bare `bun` and `bun:` modules are `bun`'s
+    {
+      code: `import { $ } from 'bun';
+import { test } from 'bun:test';
+import fs from 'node:fs';`,
+      filename: FILE_A,
+      options: [{ allow: ['bun', 'node'] }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A bundler plugin's modules are its prefix's
+    {
+      code: `import { registerSW } from 'virtual:pwa-register';`,
+      filename: FILE_A,
+      options: [{ allow: 'virtual' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [
@@ -53,10 +93,10 @@ import { getCollection } from 'astro:content';
 import { DurableObject } from 'cloudflare:workers';`,
       filename: FILE_A,
       errors: [
-        { messageId: 'noNodeBuiltins' },
-        { messageId: 'noNodeBuiltins' },
-        { messageId: 'noNodeBuiltins' },
-        { messageId: 'noNodeBuiltins' },
+        { messageId: 'noBuiltinModules' },
+        { messageId: 'noBuiltinModules' },
+        { messageId: 'noBuiltinModules' },
+        { messageId: 'noBuiltinModules' },
       ],
       settings: {
         'import-integrity': {
@@ -70,7 +110,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import x from 'node:not-yet-a-module';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -82,7 +122,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import fs from 'node:fs';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -94,7 +134,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import fs from 'fs';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -106,7 +146,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import { join } from 'path';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -118,7 +158,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import * as path from 'node:path';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -130,7 +170,7 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `export { readFile } from 'node:fs';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -142,7 +182,62 @@ import { DurableObject } from 'cloudflare:workers';`,
     {
       code: `import 'node:fs';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNodeBuiltins' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Another environment's module, with the provider in the message
+    {
+      code: `import { test } from 'bun:test';`,
+      filename: FILE_A,
+      options: [{ allow: 'node' }],
+      errors: [
+        {
+          messageId: 'noBuiltinModules',
+          data: { specifier: 'bun:test', provider: 'bun' },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import { DurableObject } from 'cloudflare:workers';`,
+      filename: FILE_A,
+      options: [{ allow: ['bun', 'node'] }],
+      errors: [{ messageId: 'noBuiltinModules' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import fs from 'fs';`,
+      filename: FILE_A,
+      options: [{ allow: 'virtual' }],
+      errors: [{ messageId: 'noBuiltinModules' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // An empty list allows nothing, the same as no list
+    {
+      code: `import fs from 'fs';`,
+      filename: FILE_A,
+      options: [{ allow: [] }],
+      errors: [{ messageId: 'noBuiltinModules' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { noBuiltinModules } from './rules/no-builtin-modules/rule.js';
 import { noCycle } from './rules/no-cycle/rule.js';
 import { noEmptyEntryPoints } from './rules/no-empty-entry-points/rule.js';
 import { noEntryPointImports } from './rules/no-entry-point-imports/rule.js';
 import { noExternalBarrelReexports } from './rules/no-external-barrel-reexports/rule.js';
 import { noNamedAsDefault } from './rules/no-named-as-default/rule.js';
-import { noNodeBuiltins } from './rules/no-node-builtins/rule.js';
 import { noRestrictedImports } from './rules/no-restricted-imports/rule.js';
 import { noTestImportsInProd } from './rules/no-test-imports-in-prod/rule.js';
 import { noTestOnlyImports } from './rules/no-test-only-imports/rule.js';
@@ -38,12 +38,12 @@ const plugin = {
   },
   configs: {},
   rules: {
+    'no-builtin-modules': noBuiltinModules,
     'no-cycle': noCycle,
     'no-empty-entry-points': noEmptyEntryPoints,
     'no-entry-point-imports': noEntryPointImports,
     'no-external-barrel-reexports': noExternalBarrelReexports,
     'no-named-as-default': noNamedAsDefault,
-    'no-node-builtins': noNodeBuiltins,
     'no-restricted-imports': noRestrictedImports,
     'no-test-imports-in-prod': noTestImportsInProd,
     'no-test-only-imports': noTestOnlyImports,
@@ -93,12 +93,12 @@ const offConfig = {
     'import-integrity': plugin,
   },
   rules: {
+    'import-integrity/no-builtin-modules': 'off',
     'import-integrity/no-cycle': 'off',
     'import-integrity/no-empty-entry-points': 'off',
     'import-integrity/no-entry-point-imports': 'off',
     'import-integrity/no-external-barrel-reexports': 'off',
     'import-integrity/no-named-as-default': 'off',
-    'import-integrity/no-node-builtins': 'off',
     'import-integrity/no-restricted-imports': 'off',
     'import-integrity/no-test-imports-in-prod': 'off',
     'import-integrity/no-test-only-imports': 'off',

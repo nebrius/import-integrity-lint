@@ -517,6 +517,7 @@ const EXPECTED_FILE_F: StrippedAnalyzedFileDetails = {
       isEntryPoint: false,
       isExternallyImported: false,
       resolvedModuleType: 'builtin',
+      builtinProvider: 'node',
       // a.ts's `import { join } from './f'` lands on this re-export; the
       // target being a builtin does not make the re-export itself unused.
       importedBy: [

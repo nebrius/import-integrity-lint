@@ -134,7 +134,10 @@ export default withMermaid(
                 text: 'no-restricted-imports',
                 link: '/rules/no-restricted-imports/',
               },
-              { text: 'no-node-builtins', link: '/rules/no-node-builtins/' },
+              {
+                text: 'no-builtin-modules',
+                link: '/rules/no-builtin-modules/',
+              },
             ],
           },
           {

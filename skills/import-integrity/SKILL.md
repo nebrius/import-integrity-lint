@@ -219,10 +219,13 @@ it shouldn't be public, stop exporting it from the entry point. If the package
 is published or consumed outside the monorepo, exempting it is a settings
 decision — stop and ask.
 
-### `Import of Node.js built-in module "{{specifier}}" is not allowed` (no-node-builtins)
+### `Import of built-in module "{{specifier}}" is not allowed. Its provider, "{{provider}}", is not in this rule's allow option.` (no-builtin-modules)
 
-This package is configured as a non-Node environment (e.g. browser code).
-Remove the built-in usage and use a platform-appropriate alternative.
+The file imports a built-in module of an environment its code doesn't run
+in, such as `node:fs` in browser code or `bun:test` in Node.js code. The
+rule's `allow` option names the environments the code does run in. Remove
+the import and use the alternative the code's own platform provides. Adding
+the provider to `allow` is a settings decision, so stop and ask.
 
 ### Repo-configured messages (no-restricted-imports)
 

@@ -105,6 +105,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isTypeImport: false,
       moduleSpecifier: 'path',
       resolvedModuleType: 'builtin',
+      builtinProvider: 'node',
     },
     {
       type: 'singleImport',
@@ -113,6 +114,7 @@ const EXPECTED_FILE_A: StrippedResolvedFileDetails = {
       isTypeImport: false,
       moduleSpecifier: 'node:path',
       resolvedModuleType: 'builtin',
+      builtinProvider: 'node',
     },
     {
       type: 'singleImport',
@@ -687,6 +689,7 @@ console.log(b1, import('./one/b?url'));`,
           moduleSpecifier: 'fs',
           moduleSpecifierQuery: '?raw',
           resolvedModuleType: 'builtin',
+          builtinProvider: 'node',
         },
       ],
       singleReexports: [
@@ -862,7 +865,7 @@ function resolveStatement(
     return 'third party';
   }
   if (entry.resolvedModuleType === 'builtin') {
-    return 'builtin';
+    return `builtin from ${entry.builtinProvider}`;
   }
   if (!entry.resolvedModulePath) {
     return 'unresolved';
@@ -1240,8 +1243,8 @@ describe('An alias with no file behind it', () => {
     // A relative specifier never falls through
     [[], './listed', 'unresolved'],
     // A builtin is never claimed by an alias
-    [[], 'node:fs', 'builtin'],
-    [[], 'bun', 'builtin'],
+    [[], 'node:fs', 'builtin from node'],
+    [[], 'bun', 'builtin from bun'],
     // A prefix is a builtin only when no alias claims the specifier, so the
     // catch-all alias claims these, and they name no file
     [[], 'astro:content', 'unresolved'],
@@ -1263,22 +1266,22 @@ describe('Builtins', () => {
   // specifier with a prefix that no alias claims, since no package name can
   // contain a colon. A URL is third party.
   it.each([
-    ['fs', 'builtin'],
-    ['node:fs', 'builtin'],
+    ['fs', 'builtin from node'],
+    ['node:fs', 'builtin from node'],
     // A `node:` module newer than the Node.js running the linter. The name is
     // invented, since Node's list differs between versions.
-    ['node:not-yet-a-module', 'builtin'],
-    ['bun', 'builtin'],
-    ['bun:test', 'builtin'],
-    ['astro:content', 'builtin'],
-    ['virtual:pwa-register', 'builtin'],
-    ['cloudflare:workers', 'builtin'],
+    ['node:not-yet-a-module', 'builtin from node'],
+    ['bun', 'builtin from bun'],
+    ['bun:test', 'builtin from bun'],
+    ['astro:content', 'builtin from astro'],
+    ['virtual:pwa-register', 'builtin from virtual'],
+    ['cloudflare:workers', 'builtin from cloudflare'],
     ['https://example.com/mod.js', 'third party'],
     ['http://example.com/mod.js', 'third party'],
     ['file:///abs/mod.js', 'third party'],
     ['data:text/javascript,export default 1', 'third party'],
     // Deno's registry specifiers fall under the prefix rule like any other
-    ['npm:react', 'builtin'],
+    ['npm:react', 'builtin from npm'],
     // Not a prefix: one letter, a `/` before the colon, or a `.` first
     ['c:/mod', 'third party'],
     ['some-pkg/sub:x', 'third party'],
@@ -1302,6 +1305,6 @@ describe('Builtins', () => {
       resolveStatement(['src/bun.ts'], `import 'bun';`, {
         fixedAliases: { bun: join(LAYOUT_DIR, 'src', 'bun.ts') },
       })
-    ).toBe('builtin');
+    ).toBe('builtin from bun');
   });
 });

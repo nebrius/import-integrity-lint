@@ -35,10 +35,10 @@ These rules enforce boundaries between different parts of your codebase.
 | [import-integrity/no-test-only-imports](./no-test-only-imports/)       | ☑️          |         |
 | [import-integrity/no-test-imports-in-prod](./no-test-imports-in-prod/) | ☑️          |         |
 | [import-integrity/no-restricted-imports](./no-restricted-imports/) \*  |             |         |
-| [import-integrity/no-node-builtins](./no-node-builtins/) \*\*          |             |         |
+| [import-integrity/no-builtin-modules](./no-builtin-modules/) \*\*      |             |         |
 
 \* `no-restricted-imports` requires rule-specific options, so it isn't enabled by default.
-\*\* `no-node-builtins` is intended for non-Node.js environments (browsers, edge compute, etc.); it shouldn't be enabled in Node.js projects.
+\*\* `no-builtin-modules` is for projects with code for more than one environment, such as browser code beside a Node.js server. It isn't enabled by default because which built-in modules are allowed depends on where the code runs.
 
 ## Aesthetics
 

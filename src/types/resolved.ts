@@ -19,18 +19,24 @@ export type Resolved =
       // (`http:`, `https:`, `file:` or `data:`) is third party.
       resolvedModuleType: 'builtin';
 
-      // For some reason, passing `Resolved` when intersected with Base through
-      // an Omit (aka what we do in tests) causes `resolvedModulePath` to never
-      // be an allowed property. So we set this as optional+undefined to help.
+      // The environment that defines the module: `node` for Node.js's own
+      // modules, with or without `node:`, `bun` for `bun`, and otherwise the
+      // prefix without its colon (`bun` for `bun:test`, `astro` for
+      // `astro:content`)
+      builtinProvider: string;
+
+      // Declared so that code can read a statement's paths without first
+      // checking `resolvedModuleType`, and get `undefined` when the statement
+      // reaches no file.
       resolvedModulePath?: undefined;
       resolvedDeclarationPath?: undefined;
     }
   | {
       resolvedModuleType: 'thirdParty';
 
-      // For some reason, passing `Resolved` when intersected with Base through
-      // an Omit (aka what we do in tests) causes `resolvedModulePath` to never
-      // be an allowed property. So we set this as optional+undefined to help.
+      // Declared so that code can read a statement's paths without first
+      // checking `resolvedModuleType`, and get `undefined` when the statement
+      // reaches no file.
       resolvedModulePath?: undefined;
       resolvedDeclarationPath?: undefined;
     }
@@ -89,7 +95,7 @@ export type Resolved =
       resolvedModulePath: string | undefined;
 
       // Only a code module can have a declaration file. Declared for the same
-      // reason as `resolvedModulePath` on the builtin and third party variants.
+      // reason as the paths on the builtin and third party variants.
       resolvedDeclarationPath?: undefined;
     };
 
