@@ -114,7 +114,7 @@ const firstPartyEntrySchema = z.strictObject({
 });
 
 const thirdPartyEntrySchema = z.strictObject({
-  type: z.enum(['third-party', 'built-in']),
+  type: z.enum(['third-party']),
   moduleSpecifier: patternSchema,
   allowed: z.array(patternSchema).optional(),
   denied: z.array(patternSchema).optional(),
@@ -284,8 +284,7 @@ export const noRestrictedImports = createRule<
         // didn't take part in the match is undefined
         let matches: Array<string | undefined> | null = null;
         switch (entry.type) {
-          case 'third-party':
-          case 'built-in': {
+          case 'third-party': {
             // Check if the module specifier matches
             if (typeof entry.moduleSpecifier === 'string') {
               if (entry.moduleSpecifier !== moduleSpecifier) {

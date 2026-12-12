@@ -166,6 +166,13 @@ it.each([
     'third-party entries have no filepath, so there are no capture groups to refer to',
     'rules[0].allowed[0]',
   ],
+  // Built-in modules are restricted by name through a third-party entry
+  [
+    "type 'built-in'",
+    { type: 'built-in', moduleSpecifier: 'node:fs' },
+    "Invalid discriminator value. Expected 'first-party' | 'third-party'",
+    'rules[0].type',
+  ],
 ])('Rejects %s', (_, entry, message, path) => {
   const error = getOptionsError(entry);
   expect(error).toContain('Invalid options for rule');
