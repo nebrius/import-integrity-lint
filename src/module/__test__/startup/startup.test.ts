@@ -1,7 +1,6 @@
 import { join } from 'node:path';
 
 import { jest } from '@jest/globals';
-import { parse } from '@typescript-eslint/typescript-estree';
 
 import type { ParsedPackageSettings } from '../../../settings/settings.js';
 import {
@@ -9,15 +8,6 @@ import {
   initializePackage,
   updateCacheForFile,
 } from '../../module.js';
-
-function parseContents(contents: string) {
-  return parse(contents, {
-    loc: true,
-    range: true,
-    tokens: true,
-    jsx: true,
-  });
-}
 
 const SINGLEREPO_DIR = join(import.meta.dirname, 'project');
 const SINGLEREPO_FILE_A = join(SINGLEREPO_DIR, 'a.ts');
@@ -50,18 +40,18 @@ it('Updates cache when a new file is added', () => {
   warnSpy.mockRestore();
 
   let packageInfo = getPackageInfo(SINGLEREPO_DIR);
-  // a.ts on disk contains intentionally invalid syntax; it must be skipped
-  // during startup and must not leak into packageInfo.files. This guards
-  // against a past regression where a parse failure on startup would crash
-  // the plugin or leave a half-populated entry behind.
-  expect(packageInfo.files.has(SINGLEREPO_FILE_A)).toBe(false);
-  expect(packageInfo.files.size).toBe(0);
-  expect(packageInfo).toMatchAnalyzedSpec({});
+  // a.ts on disk has a syntax error. Startup records a whole entry for it, with
+  // no imports or exports, which the later phases see as a file that isn't
+  // code. This guards against a past regression where a parse failure on
+  // startup would crash the plugin or leave a half-populated entry behind.
+  expect(packageInfo.files.size).toBe(1);
+  expect(packageInfo).toMatchAnalyzedSpec({
+    [SINGLEREPO_FILE_A]: { fileType: 'other' },
+  });
 
   updateCacheForFile({
     filePath: SINGLEREPO_FILE_A,
     fileContents: 'export const a = 10;',
-    ast: parseContents('export const a = 10;'),
     packageSettings: settings,
   });
 

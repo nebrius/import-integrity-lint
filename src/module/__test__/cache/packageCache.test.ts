@@ -2,7 +2,6 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
 import { jest } from '@jest/globals';
-import { parse } from '@typescript-eslint/typescript-estree';
 
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../settings/settings.js';
@@ -33,15 +32,6 @@ const packageSettings: ParsedPackageSettings = {
   defaultIgnoreOverrides: [],
   testFilePatterns: [],
 };
-
-function parseContents(contents: string) {
-  return parse(contents, {
-    loc: true,
-    range: true,
-    tokens: true,
-    jsx: true,
-  });
-}
 
 function getCodeFile(filePath: string) {
   const fileDetails = getPackageInfo(TEST_PACKAGE_DIR).files.get(filePath);
@@ -152,12 +142,6 @@ it('Updates package cache when a new file is added', () => {
   updateCacheForFile({
     filePath: FILE_TS_NEW,
     fileContents: '',
-    ast: parse('', {
-      loc: true,
-      range: true,
-      tokens: true,
-      jsx: true,
-    }),
     packageSettings,
   });
 
@@ -195,12 +179,6 @@ export type Two = string;
   updateCacheForFile({
     filePath: FILE_A,
     fileContents: FILE_A_UPDATED_CONTENTS,
-    ast: parse(FILE_A_UPDATED_CONTENTS, {
-      loc: true,
-      range: true,
-      tokens: true,
-      jsx: true,
-    }),
     packageSettings,
   });
 
@@ -518,7 +496,6 @@ it('Preserves entry identity and refreshes cross-file ranges on a range-only upd
     updateCacheForFile({
       filePath: FILE_A,
       fileContents: shiftedContents,
-      ast: parseContents(shiftedContents),
       packageSettings,
     })
   ).toBe(false);
@@ -557,7 +534,6 @@ console.log(x, load);
     updateCacheForFile({
       filePath: FILE_B,
       fileContents: contents,
-      ast: parseContents(contents),
       packageSettings,
     })
   ).toBe(true);
@@ -588,7 +564,6 @@ console.log(x, load);
     updateCacheForFile({
       filePath: FILE_B,
       fileContents: shiftedContents,
-      ast: parseContents(shiftedContents),
       packageSettings,
     })
   ).toBe(false);
@@ -601,7 +576,6 @@ describe('A file first seen in the editor re-resolves existing imports', () => {
     updateCacheForFile({
       filePath,
       fileContents,
-      ast: parseContents(fileContents),
       packageSettings,
     });
   }
@@ -657,17 +631,23 @@ describe('A file first seen in the editor re-resolves existing imports', () => {
   });
 });
 
-it('Skips a new file in the editor that the parser rejects', () => {
+// A first entry changes what the path resolves to, so it is a change. Reading
+// the same unparseable contents again changes nothing
+it('Records a new file in the editor that the parser rejects', () => {
   initializePackage(packageSettings);
   const UNPARSEABLE = join(TEST_PACKAGE_DIR, 'unparseable.ts');
-  const changed = updateCacheForFile({
-    filePath: UNPARSEABLE,
-    fileContents: '+_)(*&^%$%)',
-    ast: parseContents(''),
-    packageSettings,
+  function lintUnparseable() {
+    return updateCacheForFile({
+      filePath: UNPARSEABLE,
+      fileContents: '+_)(*&^%$%)',
+      packageSettings,
+    });
+  }
+  expect(lintUnparseable()).toBe(true);
+  expect(getPackageInfo(TEST_PACKAGE_DIR).files.get(UNPARSEABLE)).toEqual({
+    fileType: 'other',
   });
-  expect(changed).toBe(false);
-  expect(getPackageInfo(TEST_PACKAGE_DIR).files.has(UNPARSEABLE)).toBe(false);
+  expect(lintUnparseable()).toBe(false);
 });
 
 it('Resolves a fixed alias to its target after the target is renamed', () => {
@@ -684,7 +664,6 @@ it('Resolves a fixed alias to its target after the target is renamed', () => {
     updateCacheForFile({
       filePath,
       fileContents,
-      ast: parseContents(fileContents),
       packageSettings: settings,
     });
   }
@@ -744,7 +723,6 @@ it('Re-resolves every file when a dependency list changes', () => {
     updateCacheForFile({
       filePath: CONSUMER,
       fileContents: contents,
-      ast: parseContents(contents),
       packageSettings: settings,
     });
     expect(getCodeFile(CONSUMER).singleImports[0].resolvedModuleType).toBe(
@@ -768,4 +746,92 @@ it('Re-resolves every file when a dependency list changes', () => {
     }
     _testOnlyResetPackageInfo();
   }
+});
+
+// A file the parser rejects is recorded at its path, so imports of it resolve
+// to it, and it is parsed again each time it changes
+it('Parses a file that failed to parse once it changes on disk', () => {
+  const BROKEN = join(TEST_PACKAGE_DIR, 'broken.ts');
+  const IMPORTER = join(TEST_PACKAGE_DIR, 'importer.ts');
+  function sync(changes: { added?: string[]; modified?: string[] }) {
+    return updateCacheFromFileSystem({
+      repoRootDir: packageSettings.repoRootDir,
+      packageRootDir: packageSettings.packageRootDir,
+      changes: {
+        added: (changes.added ?? []).map((filePath) => ({
+          filePath,
+          latestUpdatedAt: Date.now(),
+        })),
+        modified: (changes.modified ?? []).map((filePath) => ({
+          filePath,
+          latestUpdatedAt: Date.now(),
+        })),
+        deleted: [],
+      },
+      packageJsons: [],
+      packageSettings,
+      operationStart: Date.now(),
+    });
+  }
+
+  initializePackage(packageSettings);
+  try {
+    writeFileSync(BROKEN, '+_)(*&^%$%)');
+    writeFileSync(IMPORTER, `import { x } from './broken';\nconsole.log(x);`);
+    expect(sync({ added: [BROKEN, IMPORTER] })).toBe(true);
+    expect(getPackageInfo(TEST_PACKAGE_DIR).files.get(BROKEN)).toEqual({
+      fileType: 'other',
+    });
+    expect(getCodeFile(IMPORTER).singleImports[0]).toMatchObject({
+      resolvedModuleType: 'firstPartyOther',
+      resolvedModulePath: BROKEN,
+    });
+
+    // Still unparseable, so nothing changes
+    writeFileSync(BROKEN, '+_)(*&^%$%) again');
+    expect(sync({ modified: [BROKEN] })).toBe(false);
+
+    writeFileSync(BROKEN, 'export const x = 1;');
+    expect(sync({ modified: [BROKEN] })).toBe(true);
+    expect(getCodeFile(IMPORTER).singleImports[0]).toMatchObject({
+      resolvedModuleType: 'firstPartyCode',
+      resolvedModulePath: BROKEN,
+    });
+    expect(getCodeFile(BROKEN).exports[0].importedBy).toHaveLength(1);
+  } finally {
+    for (const filePath of [BROKEN, IMPORTER]) {
+      if (existsSync(filePath)) {
+        unlinkSync(filePath);
+      }
+    }
+  }
+});
+
+// Startup records every file on disk, code or not, so a rule's first run on a
+// non-code file finds an entry for it
+it('Lints a non-code file that was on disk at startup', () => {
+  writeFileSync(FILE_JSON_NEW, '{}');
+  initializePackage(packageSettings);
+  expect(
+    updateCacheForFile({
+      filePath: FILE_JSON_NEW,
+      fileContents: '{}',
+      packageSettings,
+    })
+  ).toBe(false);
+});
+
+// A non-code file first seen in the editor gets an entry the first time, and
+// later runs find it
+it('Lints a non-code file first seen in the editor', () => {
+  initializePackage(packageSettings);
+  function lintJson() {
+    return updateCacheForFile({
+      filePath: FILE_JSON_NEW,
+      fileContents: '{}',
+      packageSettings,
+    });
+  }
+  expect(lintJson()).toBe(true);
+  expect(lintJson()).toBe(false);
 });

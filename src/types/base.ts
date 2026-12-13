@@ -343,7 +343,11 @@ export type BaseBarrelReexport = BaseESMStatement &
 /**
  * This represents a file that is imported in ESM code, but is not an ESM file.
  * Examples include importing CSS or JSON files. These files get an entry for
- * bookeeping reasons, but otherwise are not parsed or anlayzed
+ * bookkeeping reasons, but otherwise are not parsed or analyzed.
+ *
+ * The resolved and analyzed phases, which rules read, also use this type for a
+ * code file that hasn't parsed yet in this run (see
+ * `BaseUnparseableFileDetails`).
  */
 export type BaseOtherFileDetails = {
   fileType: 'other';
@@ -386,7 +390,23 @@ export type BaseCodeFileDetails = {
   barrelReexports: BaseBarrelReexport[];
 };
 
-type BaseFileDetails = BaseOtherFileDetails | BaseCodeFileDetails;
+/**
+ * A code file the parser rejected, such as one with merge conflict markers, and
+ * that hasn't parsed yet in this run. Like an `other` file, it has no imports or
+ * exports, and an import of it resolves to it as `firstPartyOther`, so none of
+ * its names are checked. Like a `code` file, its extension says it is code, so
+ * it is parsed again each time it changes.
+ *
+ * A file that parsed before keeps its last parse when a later read fails, so a
+ * `code` entry never becomes this one. The later phases see this file as
+ * `other`, as do rules.
+ */
+export type BaseUnparseableFileDetails = {
+  fileType: 'unparseable';
+};
+
+export type BaseFileDetails =
+  BaseOtherFileDetails | BaseCodeFileDetails | BaseUnparseableFileDetails;
 
 export type BasePackageInfo = {
   /**

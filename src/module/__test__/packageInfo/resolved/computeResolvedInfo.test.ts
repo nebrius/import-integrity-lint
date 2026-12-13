@@ -1,12 +1,10 @@
 import { join, relative, sep } from 'node:path';
 
-import type { StrippedResolvedFileDetails } from '../../../../__test__/util.js';
-import { isCodeFile } from '../../../../util/code.js';
 import {
-  addBaseInfoForFile,
-  computeBaseInfo,
-  updateBaseInfoForFile,
-} from '../../../computeBaseInfo.js';
+  setFileDetails,
+  type StrippedResolvedFileDetails,
+} from '../../../../__test__/util.js';
+import { computeBaseInfo } from '../../../computeBaseInfo.js';
 import {
   computeResolvedInfo,
   updateResolvedInfoForFile,
@@ -443,7 +441,7 @@ it('Adds and updates resolved info for files', () => {
   const baseInfo = makeBaseInfo();
 
   // Add a new code file that imports from FILE_B
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: `import { b1 } from './one/b';\nexport const newThing = 1;`,
@@ -494,7 +492,7 @@ it('Adds and updates resolved info for files', () => {
   });
 
   // Update the code file to have a different import
-  updateBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: `import { c1 } from './one/c';\nexport const newThing = 1;`,
@@ -552,7 +550,7 @@ it('Gives every import a resolved entry, including empty and non-literal specifi
   // auto-closing the quotes) is an ordinary unknown module. A dynamic import
   // with a non-literal specifier can't be resolved at all and lands in the
   // "could not resolve" bucket.
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: `import { x } from '';
@@ -628,7 +626,7 @@ console.log(x, y, load);`,
 it('Resolves Vite-style imports with query strings', () => {
   const baseInfo = makeBaseInfo();
 
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: `import { b1 } from './one/b?raw';
@@ -721,7 +719,7 @@ it('Resolves an extensionless import when one code file shares a basename with a
 
   const baseInfo = makeBaseInfo();
 
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: SHARED_TS,
       fileContents: `export const x = 1;`,
@@ -731,7 +729,7 @@ it('Resolves an extensionless import when one code file shares a basename with a
     baseInfo
   );
   baseInfo.files.set(SHARED_JSON, { fileType: 'other' });
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: CONSUMER_PATH,
       fileContents: `import { x } from './sharedName';`,
@@ -820,23 +818,18 @@ function resolveStatement(
   baseInfo.availableThirdPartyDependencies.clear();
   baseInfo.availableThirdPartyDependencies.set(TEST_PACKAGE_DIR, dependencies);
   for (const file of layout) {
-    const filePath = join(LAYOUT_DIR, file);
-    if (isCodeFile(filePath)) {
-      addBaseInfoForFile(
-        {
-          filePath,
-          fileContents: '',
-          getEntryPointSpecifier: () => undefined,
-          isExternallyImportedCheck: () => false,
-        },
-        baseInfo
-      );
-    } else {
-      baseInfo.files.set(filePath, { fileType: 'other' });
-    }
+    setFileDetails(
+      {
+        filePath: join(LAYOUT_DIR, file),
+        fileContents: '',
+        getEntryPointSpecifier: () => undefined,
+        isExternallyImportedCheck: () => false,
+      },
+      baseInfo
+    );
   }
   const consumerPath = join(LAYOUT_DIR, consumer);
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: consumerPath,
       fileContents: statement,
@@ -1089,6 +1082,59 @@ describe('COMPLEMENT: a JavaScript module with a sibling declaration', () => {
       'x.ts'
     );
     expect(resolveStatement(layout, `import { A } from './x';`)).toBe('x.ts');
+  });
+});
+
+describe('A code file the parser rejects', () => {
+  // The first import of the consumer, after each file is read from its contents
+  function resolveImport(files: Record<string, string>, statement: string) {
+    const baseInfo = makeBaseInfo();
+    for (const [file, fileContents] of Object.entries({
+      ...files,
+      'consumer.ts': statement,
+    })) {
+      setFileDetails(
+        {
+          filePath: join(LAYOUT_DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const consumer = computeResolvedInfo(baseInfo).files.get(
+      join(LAYOUT_DIR, 'consumer.ts')
+    );
+    if (consumer?.fileType !== 'code') {
+      throw new Error('The consumer should be a code file');
+    }
+    return consumer.singleImports[0];
+  }
+
+  // It exists, so an import of it names it and no later candidate, but it has
+  // no names to check, like a file that isn't code
+  it('is what an import of it resolves to, as a file that is not code', () => {
+    const entry = resolveImport(
+      { 'x.ts': '+_)(*&^%$%)', 'x/index.ts': '' },
+      `import { a } from './x';`
+    );
+    expect(entry).toMatchObject({
+      resolvedModuleType: 'firstPartyOther',
+      resolvedModulePath: join(LAYOUT_DIR, 'x.ts'),
+    });
+  });
+
+  it('has no types to give the JavaScript file beside it', () => {
+    const entry = resolveImport(
+      { 'x.js': 'export const a = 1;', 'x.d.ts': '+_)(*&^%$%)' },
+      `import { a } from './x.js';`
+    );
+    expect(entry).toMatchObject({
+      resolvedModuleType: 'firstPartyCode',
+      resolvedModulePath: join(LAYOUT_DIR, 'x.js'),
+    });
+    expect(entry.resolvedDeclarationPath).toBeUndefined();
   });
 });
 

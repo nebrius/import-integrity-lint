@@ -63,9 +63,10 @@ function toMatchSpec<
       };
     }
 
+    // Only code files have statements to compare
     if (
-      expectedFileDetails.fileType === 'other' ||
-      fileDetails.fileType === 'other'
+      expectedFileDetails.fileType !== 'code' ||
+      fileDetails.fileType !== 'code'
     ) {
       continue;
     }

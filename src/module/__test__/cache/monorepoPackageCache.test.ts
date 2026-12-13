@@ -1,8 +1,6 @@
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { parse } from '@typescript-eslint/typescript-estree';
-
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
 import { getPackageCacheEntryForFile } from '../../../settings/settings.js';
 import type {
@@ -370,17 +368,6 @@ const EXPECTED_PKG2 = {
   [PKG2_PACKAGE_JSON]: EXPECTED_OTHER_FILE,
 };
 
-function parseContents(contents: string) {
-  return parse(contents, {
-    loc: true,
-    range: true,
-    tokens: true,
-    jsx: true,
-  });
-}
-
-const EMPTY_AST = parseContents('');
-
 afterEach(() => {
   for (const path of [FILE_TS_NEW_PKG1, FILE_TS_NEW_PKG2, FILE_JSON_NEW]) {
     if (existsSync(path)) {
@@ -517,7 +504,6 @@ it('Package isolation: adding a file to packageOne does not affect packageTwo', 
   updateCacheForFile({
     filePath: FILE_TS_NEW_PKG1,
     fileContents: '',
-    ast: EMPTY_AST,
     packageSettings: packageOneSettings,
   });
 
@@ -545,7 +531,6 @@ it('Updates packageOne cache when a new file is added via updateCacheForFile', (
   updateCacheForFile({
     filePath: FILE_TS_NEW_PKG1,
     fileContents: '',
-    ast: EMPTY_AST,
     packageSettings: packageOneSettings,
   });
 
@@ -567,7 +552,6 @@ it('Updates packageTwo cache when a new file is added via updateCacheForFile', (
   updateCacheForFile({
     filePath: FILE_TS_NEW_PKG2,
     fileContents: '',
-    ast: EMPTY_AST,
     packageSettings: packageTwoSettings,
   });
 
@@ -597,7 +581,6 @@ export type Another = string;
   updateCacheForFile({
     filePath: FILE_A,
     fileContents: FILE_A_UPDATED_CONTENTS,
-    ast: parseContents(FILE_A_UPDATED_CONTENTS),
     packageSettings: packageOneSettings,
   });
 
@@ -816,7 +799,6 @@ console.log(n);
   updateCacheForFile({
     filePath: FILE_TS_NEW_PKG2,
     fileContents: NEW_FILE_CONTENTS,
-    ast: parseContents(NEW_FILE_CONTENTS),
     packageSettings: packageTwoSettings,
   });
 
@@ -877,7 +859,6 @@ export type Two = AlsoOne;
   updateCacheForFile({
     filePath: FILE_C,
     fileContents: NEW_C_CONTENTS,
-    ast: parseContents(NEW_C_CONTENTS),
     packageSettings: packageTwoSettings,
   });
 
@@ -974,7 +955,6 @@ console.log(one);
   updateCacheForFile({
     filePath: FILE_D,
     fileContents: D_WITHOUT_IMPORT,
-    ast: parseContents(D_WITHOUT_IMPORT),
     packageSettings: packageTwoSettings,
   });
 

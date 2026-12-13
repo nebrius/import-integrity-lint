@@ -1,3 +1,4 @@
+import { computeFileDetails } from '../module/computeBaseInfo.js';
 import type {
   AnalyzedBarrelImport,
   AnalyzedBarrelReexport,
@@ -16,9 +17,11 @@ import type {
   BaseDynamicImport,
   BaseExport,
   BaseOtherFileDetails,
+  BasePackageInfo,
   BaseSideEffectImport,
   BaseSingleImport,
   BaseSingleReexport,
+  BaseUnparseableFileDetails,
 } from '../types/base.js';
 import type {
   ResolvedBarrelImport,
@@ -97,17 +100,20 @@ type StrippedFileDetails<
       >;
     });
 
-export type StrippedBaseFileDetails = StrippedFileDetails<
-  BaseOtherFileDetails,
-  BaseCodeFileDetails,
-  BaseSingleImport,
-  BaseBarrelImport,
-  BaseDynamicImport,
-  BaseSideEffectImport,
-  BaseExport,
-  BaseSingleReexport,
-  BaseBarrelReexport
->;
+// Only base info has `unparseable` files. The later phases see them as `other`
+export type StrippedBaseFileDetails =
+  | StrippedFileDetails<
+      BaseOtherFileDetails,
+      BaseCodeFileDetails,
+      BaseSingleImport,
+      BaseBarrelImport,
+      BaseDynamicImport,
+      BaseSideEffectImport,
+      BaseExport,
+      BaseSingleReexport,
+      BaseBarrelReexport
+    >
+  | BaseUnparseableFileDetails;
 
 export type StrippedResolvedFileDetails = StrippedFileDetails<
   ResolvedOtherFileDetails,
@@ -221,3 +227,12 @@ export type StrippedAnalyzedFileDetails = StrippedFileDetails<
     externallyImportedBy?: StrippedExternallyImportedBy;
   }
 >;
+
+// Stores a file's entry, read from the given contents, as the cache does when
+// it reads a file
+export function setFileDetails(
+  options: Parameters<typeof computeFileDetails>[0],
+  info: BasePackageInfo
+) {
+  info.files.set(options.filePath, computeFileDetails(options));
+}

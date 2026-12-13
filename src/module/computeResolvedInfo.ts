@@ -1,6 +1,10 @@
 import { dirname, resolve } from 'node:path';
 
-import type { BaseCodeFileDetails, BasePackageInfo } from '../types/base.js';
+import type {
+  BaseCodeFileDetails,
+  BaseFileDetails,
+  BasePackageInfo,
+} from '../types/base.js';
 import type {
   Resolved,
   ResolvedCodeFileDetails,
@@ -12,7 +16,6 @@ import {
   findModuleFile,
   getDeclarationPathFor,
   hasSpecifierPrefix,
-  isCodeFile,
   isNodeBuiltinSpecifier,
   isUrlSpecifier,
 } from '../util/code.js';
@@ -109,7 +112,7 @@ function resolveFile(
  */
 type ResolutionInputs = Aliases &
   Pick<BasePackageInfo, 'availableThirdPartyDependencies'> & {
-    files: Pick<BasePackageInfo['files'], 'has'>;
+    files: Pick<Map<string, Pick<BaseFileDetails, 'fileType'>>, 'has' | 'get'>;
   };
 
 export function resolveModuleSpecifier(
@@ -207,7 +210,9 @@ export function resolveModuleSpecifier(
       resolvedModulePath: undefined,
     };
   }
-  if (!isCodeFile(resolvedModulePath)) {
+  // A file is code here only once it parses. A code file the parser rejects
+  // exists, but has no names to check, like a file that isn't code.
+  if (packageInfo.files.get(resolvedModulePath)?.fileType !== 'code') {
     return {
       resolvedModuleType: 'firstPartyOther',
       resolvedModulePath,
@@ -216,9 +221,13 @@ export function resolveModuleSpecifier(
 
   // COMPLEMENT: a JavaScript module and the declaration beside it are one
   // module, whose code comes from the first and whose types come from the
-  // second. Every statement that reaches the module reads both.
+  // second. Every statement that reaches the module reads both. A declaration
+  // the parser rejects has no types to give.
   const declarationPath = getDeclarationPathFor(resolvedModulePath);
-  if (declarationPath !== undefined && packageInfo.files.has(declarationPath)) {
+  if (
+    declarationPath !== undefined &&
+    packageInfo.files.get(declarationPath)?.fileType === 'code'
+  ) {
     return {
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath,

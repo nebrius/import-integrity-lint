@@ -41,6 +41,9 @@ See [mode configuration in README.md](README.md#mode) for details on caching mod
 - Caching is disabled when running `npm run lint` (uses `one-shot` mode via auto-detection)
 - Caching is enabled but file watching is disabled in tests (tests explicitly set `mode: 'fix'` in settings)
 - The `fix` and `editor` modes enable caching for file updates, but only `editor` mode enables file watching
+- In `editor` mode, two paths update the cache. The editor path (`updateCacheForFile`) runs on each lint, with the editor's unsaved text. The file watcher sync (`updateCacheFromFileSystem`) reads a file from disk only when it changed after the editor's last parse. So the editor's text usually wins, and the disk wins after an outside change, such as a branch switch, until the file is linted again. No ordering is right in every case, so this bias toward the editor is a deliberate trade-off. Don't add machinery to decide which version is right. A short window where the cache disagrees with what the user sees is accepted.
+- Edits reach the cache both ways. A person typing in an editor goes through the editor path, and an AI agent's edit goes through the sync, since agents write files directly. Both paths have to be correct, and neither is a fallback for the other.
+- The two paths differ in cost. The editor path runs about once per keystroke, so it has to stay cheap. A change that only moves statements copies their new positions instead of rebuilding the import graph. The sync runs once per change on disk, so it rebuilds the graph without telling the two apart.
 
 ### Project Structure
 

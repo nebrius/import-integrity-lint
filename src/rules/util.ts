@@ -69,7 +69,6 @@ export function getESMInfo(context: GenericContext) {
     updateCacheForFile({
       filePath: context.filename,
       fileContents: context.sourceCode.getText(),
-      ast: context.sourceCode.ast,
       packageSettings,
     })
   ) {

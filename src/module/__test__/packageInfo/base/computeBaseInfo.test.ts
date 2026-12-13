@@ -1,11 +1,13 @@
 import { join } from 'node:path';
 
-import type { StrippedBaseFileDetails } from '../../../../__test__/util.js';
 import {
-  addBaseInfoForFile,
+  setFileDetails,
+  type StrippedBaseFileDetails,
+} from '../../../../__test__/util.js';
+import {
   computeBaseInfo,
-  deleteBaseInfoForFile,
-  updateBaseInfoForFile,
+  computeFileDetails,
+  getFileChange,
 } from '../../../computeBaseInfo.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
@@ -14,6 +16,7 @@ const FILE_B = join(TEST_PACKAGE_DIR, 'b.ts');
 const FILE_C = join(TEST_PACKAGE_DIR, 'c.ts');
 const FILE_D = join(TEST_PACKAGE_DIR, 'd.ts');
 const FILE_E = join(TEST_PACKAGE_DIR, 'e.json');
+const FILE_E_TS = join(TEST_PACKAGE_DIR, 'e.ts');
 
 const EXPECTED_FILE_A: StrippedBaseFileDetails = {
   fileType: 'code',
@@ -435,12 +438,18 @@ const EXPECTED_FILE_E: StrippedBaseFileDetails = {
   fileType: 'other',
 };
 
+// e.ts has a syntax error, so it is recorded with no imports or exports
+const EXPECTED_FILE_E_TS: StrippedBaseFileDetails = {
+  fileType: 'unparseable',
+};
+
 const EXPECTED = {
   [FILE_A]: EXPECTED_FILE_A,
   [FILE_B]: EXPECTED_FILE_B,
   [FILE_C]: EXPECTED_FILE_C,
   [FILE_D]: EXPECTED_FILE_D,
   [FILE_E]: EXPECTED_FILE_E,
+  [FILE_E_TS]: EXPECTED_FILE_E_TS,
 };
 
 it('Computes base info', () => {
@@ -486,7 +495,7 @@ it('Adds, modifies, and deletes a new file', () => {
     isExternallyImportedCheck: () => false,
   });
 
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: NEW_FILE_CONTENTS_ADD,
@@ -524,7 +533,7 @@ it('Adds, modifies, and deletes a new file', () => {
     },
   });
 
-  updateBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: NEW_FILE_CONTENTS_MODIFY,
@@ -581,7 +590,7 @@ it('Adds, modifies, and deletes a new file', () => {
       ],
     },
   });
-  updateBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents: NEW_FILE_CONTENTS_MODIFY_2,
@@ -639,7 +648,7 @@ it('Adds, modifies, and deletes a new file', () => {
     },
   });
 
-  deleteBaseInfoForFile(NEW_FILE_PATH, info);
+  info.files.delete(NEW_FILE_PATH);
   expect(info).toMatchBaseSpec(EXPECTED);
 });
 
@@ -656,7 +665,7 @@ function parseNewFile(fileContents: string) {
     getEntryPointSpecifier: () => undefined,
     isExternallyImportedCheck: () => false,
   });
-  addBaseInfoForFile(
+  setFileDetails(
     {
       filePath: NEW_FILE_PATH,
       fileContents,
@@ -878,4 +887,91 @@ it('Records a source phase import as a side effect import', () => {
       ],
     })
   );
+});
+
+describe('getFileChange', () => {
+  function read(fileContents: string) {
+    return computeFileDetails({
+      filePath: NEW_FILE_PATH,
+      fileContents,
+      getEntryPointSpecifier: () => undefined,
+      isExternallyImportedCheck: () => false,
+    });
+  }
+  const CODE = read(`import { a1 } from './a';`);
+  const UNPARSEABLE = read('+_)(*&^%$%)');
+  const OTHER = { fileType: 'other' } as const;
+
+  // Each answer names the outermost property of the entry that differs: its
+  // type, then its statements, then their ranges
+  it.each([
+    {
+      name: 'a first entry for code',
+      previous: undefined,
+      updated: CODE,
+      expected: 'fileType',
+    },
+    {
+      name: 'a first entry for unparseable code',
+      previous: undefined,
+      updated: UNPARSEABLE,
+      expected: 'fileType',
+    },
+    {
+      name: 'a first entry for a file that is not code',
+      previous: undefined,
+      updated: OTHER,
+      expected: 'fileType',
+    },
+    {
+      name: 'unparseable code that now parses',
+      previous: UNPARSEABLE,
+      updated: CODE,
+      expected: 'fileType',
+    },
+    {
+      name: 'parsed code that no longer parses',
+      previous: CODE,
+      updated: UNPARSEABLE,
+      expected: 'nothing',
+    },
+    {
+      name: 'unparseable code that still fails',
+      previous: UNPARSEABLE,
+      updated: read('+_)('),
+      expected: 'nothing',
+    },
+    {
+      name: 'a file that is not code',
+      previous: OTHER,
+      updated: OTHER,
+      expected: 'nothing',
+    },
+    {
+      name: 'a changed import',
+      previous: CODE,
+      updated: read(`import { a2 } from './a';`),
+      expected: 'statements',
+    },
+    {
+      name: 'an added export',
+      previous: CODE,
+      updated: read(`import { a1 } from './a';\nexport const x = 1;`),
+      expected: 'statements',
+    },
+    {
+      name: 'the same import, moved',
+      previous: CODE,
+      updated: read(`\n\nimport { a1 } from './a';`),
+      expected: 'ranges',
+    },
+    {
+      name: 'the same contents',
+      previous: CODE,
+      updated: read(`import { a1 } from './a';`),
+      expected: 'ranges',
+    },
+  ] as const)('$name: $expected', ({ previous, updated, expected }) => {
+    expect(getFileChange(previous, updated)).toBe(expected);
+  });
 });

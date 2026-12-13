@@ -1,12 +1,12 @@
 import { join } from 'node:path';
 
-import type { StrippedAnalyzedFileDetails } from '../../../../__test__/util.js';
+import {
+  setFileDetails,
+  type StrippedAnalyzedFileDetails,
+} from '../../../../__test__/util.js';
 import type { BasePackageInfo } from '../../../../types/base.js';
 import { computeAnalyzedInfo } from '../../../computeAnalyzedInfo.js';
-import {
-  addBaseInfoForFile,
-  computeBaseInfo,
-} from '../../../computeBaseInfo.js';
+import { computeBaseInfo } from '../../../computeBaseInfo.js';
 import { computeResolvedInfo } from '../../../computeResolvedInfo.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project', 'default');
@@ -2068,7 +2068,7 @@ describe('A JavaScript module with a sibling declaration', () => {
       'x.d.ts': `export declare class Foo {}\nexport type Bar = string;`,
       ...sources,
     })) {
-      addBaseInfoForFile(
+      setFileDetails(
         {
           filePath: join(PAIR_DIR, file),
           fileContents,

@@ -41,6 +41,7 @@
   - An export of an imported name (`import d from './x'; export { d };`) is an entry in `exports`, with the range of its `export` statement, and the import is recorded on its own. It was an entry in `singleReexports`, with the range of the import statement
   - A source phase import (`import source m from './m.wasm'`) is a side effect import (was a single import of `default`)
   - `resolvedModuleType` and `rootModuleType` are `builtin` (were `thirdParty`) for Bun's `bun`, for any `node:` specifier, and for a specifier with any other prefix, such as `bun:test`, `astro:content` or `virtual:pwa-register`, that no alias claims. A URL (`http:`, `https:`, `file:` or `data:`) is still `thirdParty`
+  - A code file that has a syntax error when it is first read is in `packageInfo.files` as a file with `fileType: 'other'` until it parses (it was absent), and an import of it has `resolvedModuleType` `firstPartyOther` with the file as `resolvedModulePath`. It resolved to nothing, or to the next candidate, such as `x/index.ts` for `./x`
 
 ### Fixes
 
@@ -68,7 +69,9 @@
 - Fixed a crash on a file or folder named after an `Object.prototype` member, such as `constructor.ts`
 - Fixed an export of an imported name (`import fs from 'fs'; export { fs };`) being treated as a re-export of the imported module, attached to the import statement. Rules that read imports and re-exports alike, such as `no-node-builtins`, reported the import statement twice, and `no-unresolved-imports` reported `import { d } from './a'` when `a.ts` exported a default import as `d`. The export is now an export of the file, and only the import names the module
 - Fixed the range of every report on an import or export. It was empty, at the start of the first name, so VS Code, which widens an empty range to a word, underlined `a` in `export { a as b }`, where the message names `b`, and `a as ` in `import { a as b }`. A report now covers the names written: `a`, `a as b`, a declaration's name, and `default` for an `export default` with no name. `export * from` names nothing and keeps the whole statement. The `reportNodeRange` that `getESMInfo` gives custom rules changes the same way
-- Raised the minimum versions of the `@typescript-eslint/typescript-estree` and `@typescript-eslint/utils` dependencies to 8.74.0, which depend on a `minimatch` without two known vulnerabilities: a denial of service through brace patterns, and an `escape()` whose output matched more or less than its input
+- Fixed a crash in editor mode when a code file that had a syntax error when the plugin first read it, at startup or when it appeared on disk, was later changed on disk. A file with merge conflict markers is one way to get there
+- Fixed a crash in `fix` and `editor` mode when the plugin's rules ran on a file that isn't JavaScript or TypeScript, such as a JSON file linted through another plugin
+- Raised the minimum version of the `@typescript-eslint/utils` dependency to 8.74.0, which depends on a `minimatch` without two known vulnerabilities: a denial of service through brace patterns, and an `escape()` whose output matched more or less than its input. `@typescript-eslint/typescript-estree` is no longer a direct dependency, and comes through `@typescript-eslint/utils`
 - Fixed `typescript` missing from the plugin's declared dependencies, though it reads tsconfig files with TypeScript at runtime. It came only through typescript-eslint. It is now a peer dependency with the range typescript-eslint declares, `>=4.8.4 <6.1.0`, so the plugin keeps using the project's own TypeScript
 
 ## 2.1.0 (2026-11-08)

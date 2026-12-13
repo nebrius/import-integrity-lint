@@ -21,7 +21,7 @@ Import Integrity includes an editor mode that tightly integrates with the cachin
 
 ## Phase 1: AST analysis
 
-This phase reads in every non-ignored file inside `packageRootDir` with a known JavaScript extension (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`) and parses the file into an AST. In monorepos, this happens independently for each discovered package. The AST is then converted into an import/export specific form optimized for import/export analysis.
+This phase reads in every non-ignored file inside `packageRootDir` with a known JavaScript extension (`.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`) and parses the file into an AST. In monorepos, this happens independently for each discovered package. The AST is then converted into an import/export specific form optimized for import/export analysis. A code file that has a syntax error when Import Integrity first reads it is kept as a file with no imports or exports until it parses, and is parsed again each time it changes. A file that has parsed keeps its last parse while it has a syntax error.
 
 For example, the import statement `import { foo } from './bar'` gets boiled down to:
 

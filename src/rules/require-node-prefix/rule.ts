@@ -1,4 +1,4 @@
-import type { TSESTree } from '@typescript-eslint/typescript-estree';
+import type { TSESTree } from '@typescript-eslint/utils';
 
 import { hasSpecifierPrefix, isNodeBuiltinSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';

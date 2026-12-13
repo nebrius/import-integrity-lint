@@ -8,6 +8,7 @@ import type { ParsedPackageSettings } from '../settings/settings.js';
 import type {
   BaseCodeFileDetails,
   BaseESMStatement,
+  BaseFileDetails,
   BasePackageInfo,
 } from '../types/base.js';
 import {
@@ -74,22 +75,14 @@ export function computeBaseInfo({
   }
 
   for (const { filePath } of files) {
-    if (isCodeFile(filePath)) {
-      const fileContents = readFileSync(filePath, 'utf-8');
-      const fileDetails = computeFileDetails({
+    info.files.set(
+      filePath,
+      computeFileDetails({
         filePath,
-        fileContents,
         getEntryPointSpecifier,
         isExternallyImportedCheck,
-      });
-      if (fileDetails) {
-        info.files.set(filePath, fileDetails);
-      }
-    } else {
-      info.files.set(filePath, {
-        fileType: 'other',
-      });
-    }
+      })
+    );
   }
 
   return info;
@@ -97,33 +90,51 @@ export function computeBaseInfo({
 
 type ComputeFileDetailsOptions = {
   filePath: string;
-  fileContents: string;
+  /**
+   * The file's text, when the caller holds a version that may not be on disk,
+   * such as the editor's. Read from disk when absent
+   */
+  fileContents?: string;
   getEntryPointSpecifier: GetEntryPointSpecifier;
   isExternallyImportedCheck: IsExternallyImportedCheck;
 };
 
-export function addBaseInfoForFile(
-  {
-    filePath,
-    fileContents,
-    getEntryPointSpecifier,
-    isExternallyImportedCheck,
-  }: ComputeFileDetailsOptions,
-  basePackageInfo: BasePackageInfo
-) {
-  if (isCodeFile(filePath)) {
-    const fileDetails = computeFileDetails({
-      filePath,
-      fileContents,
-      getEntryPointSpecifier,
-      isExternallyImportedCheck,
-    });
-    if (fileDetails) {
-      basePackageInfo.files.set(filePath, fileDetails);
-    }
-  } else {
-    basePackageInfo.files.set(filePath, { fileType: 'other' });
+/**
+ * What differs between a file's entry and the one it had before, named by the
+ * outermost property that differs. A file's type comes first, then its
+ * statements, which only parsed code has, then their ranges. Each answer's
+ * response covers the ones after it:
+ *
+ * - `fileType`: the path has its first entry, or a new type. Any file's imports
+ *   of it can resolve differently, so every file is resolved again.
+ * - `statements`: an import or export was added, removed or changed, so this
+ *   file's imports are resolved again.
+ * - `ranges`: the same statements, which may sit at new positions.
+ * - `nothing`: nothing to act on, and the new entry isn't stored.
+ */
+type FileChange = 'fileType' | 'statements' | 'ranges' | 'nothing';
+
+export function getFileChange(
+  previous: BaseFileDetails | undefined,
+  updated: BaseFileDetails
+): FileChange {
+  // A parsed file keeps its last parse when its new contents don't parse, so a
+  // save in the middle of an edit changes nothing elsewhere
+  if (previous?.fileType === 'code' && updated.fileType === 'unparseable') {
+    return 'nothing';
   }
+  if (previous?.fileType !== updated.fileType) {
+    return 'fileType';
+  }
+  // Only parsed code has statements to compare
+  if (previous.fileType !== 'code' || updated.fileType !== 'code') {
+    return 'nothing';
+  }
+  if (haveStatementsChanged(previous, updated)) {
+    return 'statements';
+  }
+  // The same statements, which may have moved
+  return 'ranges';
 }
 
 function hasEsmEntryChanged<T extends BaseESMStatement>(
@@ -144,7 +155,7 @@ function hasEsmEntryChanged<T extends BaseESMStatement>(
   return false;
 }
 
-function hasFileChanged(
+function haveStatementsChanged(
   previousFileDetails: BaseCodeFileDetails,
   updatedFileDetails: BaseCodeFileDetails
 ) {
@@ -220,57 +231,6 @@ function hasFileChanged(
   return false;
 }
 
-export function updateBaseInfoForFile(
-  {
-    filePath,
-    fileContents,
-    getEntryPointSpecifier,
-    isExternallyImportedCheck,
-  }: ComputeFileDetailsOptions,
-  basePackageInfo: BasePackageInfo
-): boolean {
-  const previousFileDetails = basePackageInfo.files.get(filePath);
-  /* istanbul ignore if */
-  if (!isCodeFile(filePath)) {
-    exitWithInternalError(
-      `updateBaseInfoForFile called for non-code file ${filePath}`
-    );
-  }
-  /* istanbul ignore if */
-  if (!previousFileDetails) {
-    exitWithInternalError(
-      `updateBaseInfoForFile called for file ${filePath} that didn't previously exist`
-    );
-  }
-  /* istanbul ignore if */
-  if (previousFileDetails.fileType !== 'code') {
-    exitWithInternalError(
-      `previous file type was not code for file ${filePath}`
-    );
-  }
-  const updatedFileDetails = computeFileDetails({
-    filePath,
-    fileContents,
-    getEntryPointSpecifier,
-    isExternallyImportedCheck,
-  });
-
-  if (updatedFileDetails) {
-    basePackageInfo.files.set(filePath, updatedFileDetails);
-  }
-  return (
-    !!updatedFileDetails &&
-    hasFileChanged(previousFileDetails, updatedFileDetails)
-  );
-}
-
-export function deleteBaseInfoForFile(
-  filePath: string,
-  basePackageInfo: BasePackageInfo
-) {
-  basePackageInfo.files.delete(filePath);
-}
-
 // The range from the first name an import or export entry writes to the last:
 // `a`, `a as b`, a declared name, or `default` through the name of a default
 // export. oxc gives null positions for a name that isn't written, such as the
@@ -293,20 +253,29 @@ function getNamesRange(
   ];
 }
 
-function computeFileDetails({
+/**
+ * A file's entry: `other` for a file that isn't code, `unparseable` for code the
+ * parser rejects, and its imports and exports otherwise. The file is read from
+ * disk when no contents are given, and only when it is code.
+ */
+export function computeFileDetails({
   filePath,
-  fileContents,
+  fileContents: givenFileContents,
   getEntryPointSpecifier,
   isExternallyImportedCheck,
-}: ComputeFileDetailsOptions): BaseCodeFileDetails | undefined {
+}: ComputeFileDetailsOptions): BaseFileDetails {
+  if (!isCodeFile(filePath)) {
+    return { fileType: 'other' };
+  }
+  const fileContents = givenFileContents ?? readFileSync(filePath, 'utf-8');
   const result = parseSync(filePath, fileContents, {
     sourceType: 'module',
   });
   if (result.errors.length) {
     debug(
-      `${filePath} contains syntax errors and cannot be analyzed. File will be ignored`
+      `${filePath} contains syntax errors and cannot be analyzed until it changes`
     );
-    return;
+    return { fileType: 'unparseable' };
   }
 
   const fileDetails: BaseCodeFileDetails = {
