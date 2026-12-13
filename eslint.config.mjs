@@ -78,10 +78,5 @@ export default defineConfig([
     files: ['**/*.test.ts'],
     ...jest.configs['flat/recommended'],
   },
-  {
-    // disable type-aware linting on JS files
-    files: ['**/*..jsx,mjs}'],
-    extends: [tseslint.configs.disableTypeChecked],
-  },
   eslintPluginPrettierRecommended,
 ]);
