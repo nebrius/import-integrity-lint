@@ -6,7 +6,7 @@ description: >
   imported by non-test files", "does not point to a valid first party
   export", "is not listed in package.json", "Imports/reexports cannot form a
   cycle", "Test code should not be imported in production code", "Entry point
-  exports should be not imported", or "Default import alias must not have the
+  exports should not be imported", or "Default import alias must not have the
   same name as a named export". Explains the correct fix for each rule, which
   obvious fixes are wrong, and when a violation needs a human decision
   instead of a code change.
@@ -189,7 +189,7 @@ you wanted `import { foo }`. Switch to the named import if so, or rename the
 default-import alias. If the colliding name is truly required, this rule's
 docs permit a per-line disable comment.
 
-### `Entry point exports should be not imported` (no-entry-point-imports)
+### `Entry point exports should not be imported` (no-entry-point-imports)
 
 Code inside the package imports from the package's own entry point. Import the
 symbol from the internal module that defines it instead.

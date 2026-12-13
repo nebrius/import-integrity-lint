@@ -20,7 +20,7 @@ In monorepos, `packageSettings` may come from a package-local Import Integrity c
 
 See the TypeScript types for full details, which are reasonably well commented.
 
-Each ESM entry includes two AST node ranges: `statementNodeRange` and `reportNodeRange`. A range is the start and end string indices of the node in the original source code. The first range is the range for the entire statement, and the second is a "report" range that is almost always what you want to pass to `context.report`. The report range is scoped to the most useful AST node representing the import, export, or reexport. For example, in `import { foo } from './bar'`, the statement range represents all of the code, and the report range is scoped to just `foo`.
+Each ESM entry includes two AST node ranges: `statementNodeRange` and `reportNodeRange`. A range is the start and end string indices of the node in the original source code. The first range is the range for the entire statement, and the second is a "report" range that is almost always what you want to pass to `context.report`. The report range is scoped to the most useful AST node representing the import, export, or reexport. For example, in `import { foo } from './bar'`, the statement range represents all of the code, and the report range is scoped to just `foo`. A renamed specifier's report range covers both names (`foo as baz`), a declaration's covers its name (`foo` in `export const foo = 1`), and `export * from './bar'`, which names nothing, gets the whole statement.
 
 See [`getLocFromRange`](#getlocfromrangecontext-range) for more information on using ranges to report errors.
 

@@ -10,7 +10,7 @@ export const noEntryPointImports = createRule({
     fixable: undefined,
     type: 'problem',
     messages: {
-      noEntryPointImports: 'Entry point exports should be not imported',
+      noEntryPointImports: 'Entry point exports should not be imported',
     },
     defaultOptions: [],
   },

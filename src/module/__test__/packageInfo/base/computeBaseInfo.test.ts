@@ -788,6 +788,66 @@ it('Gives an exported import the range of its export statement', () => {
   ]);
 });
 
+const NAMED_ENTRIES = `import d, { a, b as c, 'x y' as s } from './m';
+import * as ns from './m';
+export const e = 1,
+  f = 2;
+export function g() {}
+export type T = string;
+const h = 1;
+export { h as i };
+export default class K {}
+export { j, k as l } from './m';
+export * from './m';
+export * as m from './m';
+`;
+
+// A report covers the names an entry writes, so a message that names either
+// side of an `as` points at it. An entry that writes no name gets its
+// statement.
+it('Gives each import and export the range of the names it writes', () => {
+  const info = parseNewFile(NAMED_ENTRIES);
+  const fileDetails = info.files.get(NEW_FILE_PATH);
+  if (fileDetails?.fileType !== 'code') {
+    throw new Error('The new file should be a code file');
+  }
+  const reportTexts = (entries: { reportNodeRange: [number, number] }[]) =>
+    entries.map(({ reportNodeRange }) =>
+      NAMED_ENTRIES.slice(...reportNodeRange)
+    );
+  expect({
+    singleImports: reportTexts(fileDetails.singleImports),
+    barrelImports: reportTexts(fileDetails.barrelImports),
+    exports: reportTexts(fileDetails.exports),
+    singleReexports: reportTexts(fileDetails.singleReexports),
+    barrelReexports: reportTexts(fileDetails.barrelReexports),
+  }).toEqual({
+    singleImports: ['d', 'a', 'b as c', "'x y' as s"],
+    barrelImports: ['ns'],
+    exports: ['e', 'f', 'g', 'T', 'h as i', 'default class K'],
+    singleReexports: ['j', 'k as l'],
+    barrelReexports: ["export * from './m';", 'm'],
+  });
+});
+
+// A default export with no name writes only `default`, and a file has one
+// default export, so each case is a file of its own
+it.each(['export default function () {}\n', 'export default [1];\n'])(
+  'Gives the unnamed default export in %j the range of `default`',
+  (source) => {
+    const info = parseNewFile(source);
+    const fileDetails = info.files.get(NEW_FILE_PATH);
+    if (fileDetails?.fileType !== 'code') {
+      throw new Error('The new file should be a code file');
+    }
+    expect(
+      fileDetails.exports.map(({ reportNodeRange }) =>
+        source.slice(...reportNodeRange)
+      )
+    ).toEqual(['default']);
+  }
+);
+
 // A source phase import binds the module's compiled source and none of its
 // exports, so it is a side effect import, and exporting its binding exports a
 // value of this file

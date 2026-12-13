@@ -2,13 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import type {
-  DynamicImport,
-  StaticExport,
-  StaticExportEntry,
-  StaticImport,
-  StaticImportEntry,
-} from 'oxc-parser';
 import { parseSync } from 'oxc-parser';
 
 import type { ParsedPackageSettings } from '../settings/settings.js';
@@ -278,33 +271,26 @@ export function deleteBaseInfoForFile(
   basePackageInfo.files.delete(filePath);
 }
 
-function getRange(
-  entry:
-    | StaticImport
-    | StaticImportEntry
-    | DynamicImport
-    | StaticExport
-    | StaticExportEntry,
-  fallBack?: [number, number]
+// The range from the first name an import or export entry writes to the last:
+// `a`, `a as b`, a declared name, or `default` through the name of a default
+// export. oxc gives null positions for a name that isn't written, such as the
+// imported name of a namespace import. An entry that writes no name at all, as
+// in `export * from './a'`, gets the range of its statement.
+function getNamesRange(
+  names: { start: number | null; end: number | null }[],
+  statementNodeRange: [number, number]
 ): [number, number] {
-  // Import entries are a little different
-  if ('localName' in entry) {
-    const start = entry.importName.start ?? entry.localName.start;
-    const end = entry.localName.start ?? entry.importName.start;
-
-    // This shouldn't happen in practice, but oxc's types are defined rather
-    // loosely, marking entries as optional instead of using unions to indicate
-    // when values are undefined.
-    if (!start || !end) {
-      if (fallBack) {
-        return fallBack;
-      }
-      /* istanbul ignore next */
-      exitWithInternalError('Could not get range for import entry');
-    }
-    return [start, end];
+  const written = names.filter(
+    (name): name is { start: number; end: number } =>
+      name.start !== null && name.end !== null
+  );
+  if (written.length === 0) {
+    return statementNodeRange;
   }
-  return [entry.start, entry.end];
+  return [
+    Math.min(...written.map(({ start }) => start)),
+    Math.max(...written.map(({ end }) => end)),
+  ];
 }
 
 function computeFileDetails({
@@ -341,7 +327,10 @@ function computeFileDetails({
   const isExternallyImported = fileDetails.isExternallyImported;
 
   for (const importEntry of result.module.staticImports) {
-    const statementNodeRange = getRange(importEntry);
+    const statementNodeRange: [number, number] = [
+      importEntry.start,
+      importEntry.end,
+    ];
     // A query hint such as `?raw` is recorded apart from the specifier, here
     // and for every other statement, so that later phases and rules read a
     // specifier that names only the module
@@ -366,7 +355,10 @@ function computeFileDetails({
 
     // Otherwise we continue processing regular imports
     for (const entry of importEntry.entries) {
-      const reportNodeRange = getRange(entry);
+      const reportNodeRange = getNamesRange(
+        [entry.importName, entry.localName],
+        statementNodeRange
+      );
       const importAlias = entry.localName.value;
 
       // Check if this is a barrel import
@@ -402,7 +394,10 @@ function computeFileDetails({
   }
 
   for (const importEntry of result.module.dynamicImports) {
-    const statementNodeRange = getRange(importEntry);
+    const statementNodeRange: [number, number] = [
+      importEntry.start,
+      importEntry.end,
+    ];
 
     // Unfortunately OXC only gives us the range of the specifier, but not what
     // it is. We extract this out and reparse it to see what it contains
@@ -482,14 +477,18 @@ function computeFileDetails({
       const isExportOfImport =
         entry.moduleRequest !== null &&
         importSpecifierStarts.has(entry.moduleRequest.start);
-      const statementNodeRange = isExportOfImport
+      const statementNodeRange: [number, number] = isExportOfImport
         ? getTopLevelStatementRange(entry.start)
-        : getRange(exportEntry);
-      // The entry spans its specifier in the export statement (`fs`, or
-      // `a as b`), where getRange would point into the import statement
+        : [exportEntry.start, exportEntry.end];
+      // An exported import's entry spans its specifier in the export statement
+      // (`fs`, or `a as b`), but its imported name points into the import
+      // statement, so the names can't give its range
       const reportNodeRange: [number, number] = isExportOfImport
         ? [entry.start, entry.end]
-        : getRange(entry, statementNodeRange);
+        : getNamesRange(
+            [entry.importName, entry.localName, entry.exportName],
+            statementNodeRange
+          );
 
       // Check if this is a reexport
       if (entry.moduleRequest && !isExportOfImport) {
