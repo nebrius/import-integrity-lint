@@ -1,4 +1,4 @@
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 
 import type {
   BaseCodeFileDetails,
@@ -148,10 +148,13 @@ export function resolveModuleSpecifier(
   }
 
   // A relative path is always first party. Anything else is first party only
-  // when an alias claims it.
+  // when an alias claims it. A relative specifier ending in `/`, `.` or `..`
+  // names only a folder, as in tsc. Resolving it drops that signal, so a
+  // trailing separator carries it on.
   const isRelative = moduleSpecifier.startsWith('.');
   const firstPartyPath = isRelative
-    ? resolve(dirname(filePath), moduleSpecifier)
+    ? resolve(dirname(filePath), moduleSpecifier) +
+      (/(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier) ? sep : '')
     : getAliasTarget(moduleSpecifier, packageInfo);
   if (firstPartyPath === undefined) {
     // A specifier with a prefix that no alias claimed names a module a
@@ -175,13 +178,13 @@ export function resolveModuleSpecifier(
 
   // Candidates are looked up in the files we analyze, so a path into a folder
   // we don't analyze, such as `dist/` or a dot-folder, or outside the package,
-  // resolves to nothing. A specifier ending in `/`, `.` or `..` names a
-  // folder, even beside a file of the same name. Making the path absolute
-  // drops that signal, so it is read from the specifier.
-  const resolvedModulePath = findModuleFile(
-    firstPartyPath,
-    (candidate) => packageInfo.files.has(candidate),
-    /(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier)
+  // resolves to nothing. A path ending in a separator names only a folder,
+  // even beside a file of the same name. It ends in one for a relative
+  // specifier ending in `/`, `.` or `..`, and for an alias whose target ends
+  // in one, as an alias specifier ending in `/` under a `*` does. As in tsc, a
+  // `/` at the end of the key of an alias without a `*` plays no part.
+  const resolvedModulePath = findModuleFile(firstPartyPath, (candidate) =>
+    packageInfo.files.has(candidate)
   );
   if (!resolvedModulePath) {
     // An alias with no file behind it gives way to a package listed in

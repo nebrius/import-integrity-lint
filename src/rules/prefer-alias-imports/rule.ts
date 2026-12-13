@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { resolveModuleSpecifier } from '../../module/computeResolvedInfo.js';
 import type { BaseESMStatement } from '../../types/base.js';
 import { getAliasTarget } from '../../util/alias.js';
-import { findModuleFile } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import {
   convertToUnixishPath,
@@ -135,14 +134,18 @@ export const preferAliasImports = createRule<
       wildcardAliases
     ).at(0);
 
-    // The file each fixed alias names. Aliases are stored as written, so each
-    // is resolved against the package's files the same way an import through
-    // it is. The first alias for a file wins.
+    // The file each fixed alias names, found by resolving the alias as an
+    // import, so it is the file an import through the alias reaches. An alias
+    // that reaches no file, such as one named after a Node builtin, stays out
+    // and can't hide another alias for the same file. The first alias for a
+    // file wins.
     const fixedAliasByFile = new Map<string, string>();
-    for (const [alias, path] of Object.entries(fixedAliases)) {
-      const file = findModuleFile(path, (candidate) =>
-        packageInfo.files.has(candidate)
-      );
+    for (const alias of Object.keys(fixedAliases)) {
+      const file = resolveModuleSpecifier(
+        packageInfo,
+        context.filename,
+        alias
+      ).resolvedModulePath;
       if (file !== undefined && !fixedAliasByFile.has(file)) {
         fixedAliasByFile.set(file, alias);
       }
@@ -175,14 +178,51 @@ export const preferAliasImports = createRule<
     // Whether a specifier this rule would write names the same file as the
     // one written. One path can name two files: `src/utils` is `src/utils.ts`
     // through `@/utils`, and `src/utils/index.ts` through `..` from inside the
-    // folder. A fixed alias named after a Node builtin names the builtin. And
-    // a longer alias can claim the rewritten specifier. Resolving it the way
-    // the written one was resolved covers all of these.
+    // folder. A spelling through a catch-all `*` alias can be the name of a
+    // Node builtin, such as `events`, which names the builtin. And a longer
+    // alias can claim the rewritten specifier. Resolving it the way the
+    // written one was resolved covers all of these.
     function namesSameFile(specifier: string, resolvedModulePath: string) {
       return (
         resolveModuleSpecifier(packageInfo, context.filename, specifier)
           .resolvedModulePath === resolvedModulePath
       );
+    }
+
+    // The spelling of a relative import through a wildcard alias that names
+    // the same file, or `undefined` when there is none or the file is local.
+    // Each wildcard alias containing the file is tried, longest target first,
+    // and the first spelling that names the file wins. Locality is decided
+    // before any spelling is tried, and on the longest target alone, so the
+    // import reported here is never one that the alias branch below would
+    // rewrite back.
+    function getWildcardSpelling(
+      moduleSpecifier: string,
+      resolvedModulePath: string
+    ) {
+      const containingAliases = getWildcardAliasesContaining(
+        resolvedModulePath,
+        wildcardAliases
+      );
+      const longestAlias = containingAliases.at(0);
+      if (
+        longestAlias === undefined ||
+        (mode === 'relative-if-local' &&
+          isLocal(resolvedModulePath, longestAlias))
+      ) {
+        return undefined;
+      }
+      const absoluteSpecifierPath = resolve(
+        dirname(context.filename),
+        moduleSpecifier
+      );
+      return containingAliases
+        .map(
+          ({ symbol, path }) =>
+            symbol +
+            convertToUnixishPath(absoluteSpecifierPath.slice(path.length))
+        )
+        .find((spelling) => namesSameFile(spelling, resolvedModulePath));
     }
 
     function reportRewrite(
@@ -237,45 +277,12 @@ export const preferAliasImports = createRule<
       if (moduleSpecifier.startsWith('.')) {
         // --- Relative import: check if it should use an alias ---
 
-        // Any alias spelling that names the same file is a correct rewrite, so
-        // the candidates are tried in order and the first that passes wins: a
-        // fixed alias that names the file, which is never local, then the
-        // spelling through each wildcard alias containing the file, longest
-        // target first. Locality is decided before any wildcard spelling is
-        // tried, and on the longest target alone, so the import this branch
-        // reports is never one that the other branch would rewrite back.
-        const candidates: string[] = [];
-        const fixedAlias = fixedAliasByFile.get(resolvedModulePath);
-        if (fixedAlias !== undefined) {
-          candidates.push(fixedAlias);
-        }
-        const containingAliases = getWildcardAliasesContaining(
-          resolvedModulePath,
-          wildcardAliases
-        );
-        const longestAlias = containingAliases.at(0);
-        if (
-          longestAlias !== undefined &&
-          !(
-            mode === 'relative-if-local' &&
-            isLocal(resolvedModulePath, longestAlias)
-          )
-        ) {
-          const absoluteSpecifierPath = resolve(
-            dirname(context.filename),
-            moduleSpecifier
-          );
-          for (const { symbol, path } of containingAliases) {
-            candidates.push(
-              symbol +
-                convertToUnixishPath(absoluteSpecifierPath.slice(path.length))
-            );
-          }
-        }
-
-        const newSpecifier = candidates.find((candidate) =>
-          namesSameFile(candidate, resolvedModulePath)
-        );
+        // A fixed alias for the file comes first. The map was built by
+        // resolving each alias, so it names this file, and a fixed alias is
+        // never local. Otherwise, a wildcard spelling that names the file.
+        const newSpecifier =
+          fixedAliasByFile.get(resolvedModulePath) ??
+          getWildcardSpelling(moduleSpecifier, resolvedModulePath);
         if (newSpecifier !== undefined) {
           reportRewrite(
             statement,

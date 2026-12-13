@@ -100,3 +100,19 @@ TypeScript function overloads are de-duplicated in `computeBaseInfo.ts`. Only th
 ### Schema Validation
 
 Use zod v4's native `schema.toJSONSchema()` for ESLint rule option schemas. Accept RegExp values with `z.custom<RegExp>(isRegExp)` (`isRegExp` from `node:util/types`), never `z.instanceof(RegExp)`: ESLint `structuredClone`s rule options, and under Jest the clone comes from a different realm, where `instanceof` fails. JSON Schema can't represent a RegExp, so for those schemas use the `{ unrepresentable: 'any' }` option.
+
+### Path Handling
+
+Prefer the path helpers in `src/util/files.ts` (and `findModuleFile` in `src/util/code.ts`) to calling `node:path` directly. Path bugs have reached this codebase more than once, from Windows separators to a folder that matched a sibling with a longer name, and the helpers are where those cases were settled. When no helper fits a job that more than one place needs, add one there rather than writing the same expression twice.
+
+The plugin holds paths in two forms, and most mistakes mix them up:
+
+- File paths are native, with `\` on Windows. `getFiles` builds them with `join`, and the resolver matches a candidate against `packageInfo.files` exactly, so a path in any other form names no file.
+- Module specifiers, package.json exports and alias keys use `/` on every platform. Convert to that form with `convertToUnixishPath`, `toDotRelativePath` or `splitPathIntoSegments`.
+
+Pitfalls the helpers handle:
+
+- `path.resolve` drops a trailing separator, which is what makes a module path name only a folder. `toAbsoluteAliasTarget` keeps it, and `findModuleFile` reads it.
+- `path.join` doesn't treat an absolute second argument as absolute, so it prefixes the base a second time. `toAbsoluteAliasTarget` handles both kinds of target.
+- `startsWith` on a folder also matches a sibling whose name starts the same way (`foo-bar/` for `foo/`). Use `isPathWithinDir`.
+- A path that holds both `/` and `\` is ambiguous. `convertToUnixishPath` handles it the same way everywhere.

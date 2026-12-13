@@ -4,6 +4,8 @@
     "paths": {
       "@a": ["src/a"],
       "@dir": ["src/dir"],
+      "@dir/": ["src/dir"],
+      "@dirslash": ["src/dir/"],
       "@subdir/*": ["src/sub/*"]
     }
   }

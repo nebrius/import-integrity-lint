@@ -1,9 +1,13 @@
 import { readFileSync, statSync } from 'node:fs';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { dirname, relative, sep } from 'node:path';
 
 import ts from 'typescript';
 
-import { resolveModulePathOnDisk, toDotRelativePath } from '../util/files.js';
+import {
+  resolveModulePathOnDisk,
+  toAbsoluteAliasTarget,
+  toDotRelativePath,
+} from '../util/files.js';
 import { warn } from '../util/logging.js';
 import type { PackageSettings } from './user.js';
 
@@ -216,7 +220,7 @@ function parseTsConfig(configPath: string): TypeScriptSettings {
     // kept for the same reason, and imports through it name no file. One
     // outside the package is dropped later, with aliases from every other
     // source (see settings.ts).
-    const absolutePathEntry = resolve(pathsBaseDir, target);
+    const absolutePathEntry = toAbsoluteAliasTarget(pathsBaseDir, target);
     if (!tsConfigPathEntryExists(absolutePathEntry)) {
       warn(
         `tsconfig path "${target}" for alias "${symbol}" in ${configPath} does not exist (resolved as "${absolutePathEntry}"), so imports through the alias name no file until it does`

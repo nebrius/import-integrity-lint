@@ -453,6 +453,18 @@ const FIXED_ALIAS_INSIDE_WILDCARD_SETTINGS = settingsWithAliases({
   '@button': './src/components/Button.ts',
 });
 
+// A target ending in `/` names only the folder, beside src/a/utils.ts
+const FIXED_FOLDER_ALIAS_SETTINGS = settingsWithAliases({
+  '@utils': './src/a/utils/',
+});
+
+// Two aliases for one file, the first named after a Node builtin, which an
+// import through it never reaches
+const BUILTIN_NAMED_FIRST_ALIAS_SETTINGS = settingsWithAliases({
+  fs: './standalone.ts',
+  '@standalone': './standalone.ts',
+});
+
 for (const mode of ['always', 'relative-if-local'] as const) {
   ruleTester.run(
     `prefer-alias-imports (same file check, ${mode})`,
@@ -517,8 +529,40 @@ ruleTester.run(
   'prefer-alias-imports (same file check, always)',
   preferAliasImports,
   {
-    valid: [],
+    valid: [
+      // `@utils` names the folder's index, not utils.ts
+      {
+        code: `import { utilsFile } from './utils';\n`,
+        filename: FILE_A_X,
+        settings: FIXED_FOLDER_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+      },
+    ],
     invalid: [
+      {
+        code: `import { utilsIndex } from './utils/index';\n`,
+        filename: FILE_A_X,
+        settings: FIXED_FOLDER_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+        errors: [{ messageId: 'preferAlias' }],
+        output: `import { utilsIndex } from '@utils';\n`,
+      },
+      {
+        code: `import { utilsIndex } from './utils/';\n`,
+        filename: FILE_A_X,
+        settings: FIXED_FOLDER_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+        errors: [{ messageId: 'preferAlias' }],
+        output: `import { utilsIndex } from '@utils';\n`,
+      },
+      {
+        code: `import { standalone } from '../standalone';\n`,
+        filename: FILE_INDEX,
+        settings: BUILTIN_NAMED_FIRST_ALIAS_SETTINGS,
+        options: [{ mode: 'always' }],
+        errors: [{ messageId: 'preferAlias' }],
+        output: `import { standalone } from '@standalone';\n`,
+      },
       // `@c/x/foo` goes through `@c/x/*`, so `@/` is next
       {
         code: `import { foo } from './foo';\n`,

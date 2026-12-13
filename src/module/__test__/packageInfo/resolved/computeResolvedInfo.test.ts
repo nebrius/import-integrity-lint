@@ -1206,6 +1206,33 @@ describe('Fixed aliases', () => {
   });
 });
 
+describe('A folder named through an alias', () => {
+  // As in tsc, an alias names only a folder when the path it substitutes ends
+  // in a separator. That comes from the target of an alias without a `*`,
+  // never its key, and from the specifier's tail under a `*`, after `.` and
+  // `..` are normalized away. Aliases are given here as settings store them.
+  const LIB = join(LAYOUT_DIR, 'lib');
+  const WILDCARD = { wildcardAliases: { '@w/': LAYOUT_DIR + sep } };
+  it.each([
+    ['@lib/', { fixedAliases: { '@lib/': LIB + sep } }, 'lib/index.ts'],
+    ['@lib', { fixedAliases: { '@lib/': LIB + sep } }, 'third party'],
+    ['@slash/', { fixedAliases: { '@slash/': LIB } }, 'lib.ts'],
+    ['@lib', { fixedAliases: { '@lib': LIB + sep } }, 'lib/index.ts'],
+    ['@w/lib/', WILDCARD, 'lib/index.ts'],
+    ['@w/lib', WILDCARD, 'lib.ts'],
+    ['@w/lib/x/..', WILDCARD, 'lib.ts'],
+    ['@w/lib/x/../', WILDCARD, 'lib/index.ts'],
+  ])('%s under %j resolves to %s', (specifier, aliases, expected) => {
+    expect(
+      resolveStatement(
+        ['lib.ts', 'lib/index.ts'],
+        `import '${specifier}';`,
+        aliases
+      )
+    ).toBe(expected);
+  });
+});
+
 describe('Alias selection', () => {
   // An exact alias first, else the wildcard alias with the longest prefix, in
   // any declaration order, as in TypeScript's `paths`

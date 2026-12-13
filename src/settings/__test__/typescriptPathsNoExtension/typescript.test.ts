@@ -10,7 +10,9 @@ const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 // standard TypeScript convention, e.g. `"@a": ["src/a"]` referring to
 // `src/a.ts`) and entries that point to a directory containing an `index.ts`
 // must be kept. Previously this case threw and crashed the rule outright.
-// Aliases are stored as written, and the resolver turns them into files.
+// Aliases are stored as written, and the resolver turns them into files. A key
+// ending in `/` is a key of its own, as in tsc, and a target ending in `/`
+// keeps it, since it names only a folder.
 it('Resolves tsconfig paths entries that omit extensions or use index files', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
@@ -47,6 +49,8 @@ it('Resolves tsconfig paths entries that omit extensions or use index files', ()
     fixedAliases: {
       '@a': join(TEST_PACKAGE_DIR, 'src', 'a'),
       '@dir': join(TEST_PACKAGE_DIR, 'src', 'dir'),
+      '@dir/': join(TEST_PACKAGE_DIR, 'src', 'dir'),
+      '@dirslash': join(TEST_PACKAGE_DIR, 'src', 'dir') + sep,
     },
   };
   expect(packageSettings).toEqual(expected);

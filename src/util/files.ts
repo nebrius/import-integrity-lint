@@ -1,7 +1,15 @@
 import type { Stats } from 'node:fs';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  normalize,
+  relative,
+  sep,
+} from 'node:path';
 
 import { getPackagesSync } from '@manypkg/get-packages';
 import type { Ignore } from 'ignore';
@@ -287,6 +295,17 @@ export function trimTrailingPathSeparator(path: string) {
     return path.slice(0, -1);
   }
   return path;
+}
+
+/**
+ * An alias target made absolute against `baseDir`, as tsc reads a `paths`
+ * target. The result is native, like the paths of the files analyzed, which
+ * targets are matched against exactly. A trailing separator is kept, since a
+ * target ending in one names only a folder, and a final `.` or `..` is
+ * normalized away.
+ */
+export function toAbsoluteAliasTarget(baseDir: string, target: string) {
+  return isAbsolute(target) ? normalize(target) : join(baseDir, target);
 }
 
 export function splitPathIntoSegments(path: string) {

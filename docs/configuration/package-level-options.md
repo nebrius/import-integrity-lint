@@ -14,7 +14,7 @@ Type: `Record<string, string>`
 
 Default: aliases in `tsconfig.json`
 
-`alias` defines a set of module specifier aliases. For example, if you use Next.js with its default configuration, you're probably familiar with the alias it creates: `@/` points to `src/`, such that a file inside of `src` can import `src/components/foo/index.ts` with `@/components/foo`.
+`alias` defines a set of module specifier aliases. For example, if you use Next.js with its default configuration, you're probably familiar with the alias it creates: `@/*` points to `src/*`, such that a file inside of `src` can import `src/components/foo/index.ts` with `@/components/foo`.
 
 Import Integrity defaults to the `paths` in `tsconfig.json`, if present, read the way TypeScript reads them: through `extends`, so a config's own `paths` replace its base's and an inherited `baseUrl` applies. There are a few limitations:
 
@@ -40,7 +40,7 @@ Example:
 }
 ```
 
-Note: patterns with a single star after them will match any symbols/files that start with the symbol/filepath.
+Note: patterns with a single star after them will match any symbols/files that start with the symbol/filepath. An alias without a star matches only that module specifier, as written, so `"@lib/"` matches `@lib/` and not `@lib`. Its target names a folder when it ends with `/`, as in TypeScript.
 
 When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
 

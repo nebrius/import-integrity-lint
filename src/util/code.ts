@@ -1,5 +1,5 @@
 import { builtinModules } from 'node:module';
-import { extname, join } from 'node:path';
+import { extname, join, sep } from 'node:path';
 
 import type { BaseModuleSpecifierQuery } from '../types/base.js';
 
@@ -97,15 +97,14 @@ function getImplicitCandidates(stem: string): string[] {
  *   `foo` names `foo.ts` and `foo.js` can still name `foo.js.ts`.
  * - INDEX: last, the path as a folder, which names its index file.
  *
- * `namesFolder` skips straight to INDEX, for a specifier that can only name a
- * folder, such as one ending in `/`.
+ * A path that ends in a separator can only name a folder, so it skips straight
+ * to INDEX, as in tsc.
  */
 export function findModuleFile(
   path: string,
-  hasFile: (candidate: string) => boolean,
-  namesFolder = false
+  hasFile: (candidate: string) => boolean
 ): string | undefined {
-  const file = namesFolder
+  const file = path.endsWith(sep)
     ? undefined
     : ((getSubstituteCandidates(path) ?? [path]).find(hasFile) ??
       getImplicitCandidates(path).find(hasFile));

@@ -1,4 +1,4 @@
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 import {
   _testOnlyResetFiles,
@@ -10,6 +10,7 @@ import {
   isDefaultIgnoredPath,
   isListedDependency,
   splitPathIntoSegments,
+  toAbsoluteAliasTarget,
   toDotRelativePath,
   trimTrailingPathSeparator,
 } from '../files.js';
@@ -330,6 +331,26 @@ it('Can trim trailing path separators', () => {
   expect(trimTrailingPathSeparator('a/b/c/')).toEqual('a/b/c');
   expect(trimTrailingPathSeparator('C:\\a\\b\\c')).toEqual('C:\\a\\b\\c');
   expect(trimTrailingPathSeparator('C:\\a\\b\\c\\')).toEqual('C:\\a\\b\\c');
+});
+
+it('Makes an alias target absolute the way tsc reads it', () => {
+  const base = join('/', 'base');
+  // A trailing separator names only a folder, so it is kept
+  expect(toAbsoluteAliasTarget(base, './src/lib/')).toEqual(
+    join(base, 'src', 'lib') + sep
+  );
+  expect(toAbsoluteAliasTarget(base, './src/lib')).toEqual(
+    join(base, 'src', 'lib')
+  );
+  // An absolute target, as TypeScript gives for `${configDir}`, is not joined
+  // to the base a second time
+  expect(toAbsoluteAliasTarget(base, '/other/src/lib/')).toEqual(
+    join('/', 'other', 'src', 'lib') + sep
+  );
+  // A final `.` or `..` is normalized away, and names no folder
+  expect(toAbsoluteAliasTarget(base, './src/lib/..')).toEqual(
+    join(base, 'src')
+  );
 });
 
 it('Can get relative path to root', () => {

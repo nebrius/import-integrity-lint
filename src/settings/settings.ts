@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { isAbsolute, join, posix, resolve } from 'node:path';
+import { join, posix } from 'node:path';
 
 import type { Ignore } from 'ignore';
 import ignore from 'ignore';
@@ -11,8 +11,8 @@ import {
   getMonorepoPackages,
   getRelativePathFromRoot,
   isPathWithinDir,
+  toAbsoluteAliasTarget,
   toDotRelativePath,
-  trimTrailingPathSeparator,
 } from '../util/files.js';
 import { getSubpathEntry } from '../util/getSubpathEntry.js';
 import { debug, warn } from '../util/logging.js';
@@ -340,13 +340,11 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
   // Clean up any aliases
   const wildcardAliases: ParsedPackageSettings['wildcardAliases'] = {};
   const fixedAliases: ParsedPackageSettings['fixedAliases'] = {};
-  for (let [symbol, path] of Object.entries(alias)) {
-    // Compute the absolute version of the path if needed (TypeScript does this
-    // already since it has different resolution rules)
-    if (!isAbsolute(path)) {
-      path = resolve(packageRootDir, path);
-    }
-    symbol = trimTrailingPathSeparator(symbol);
+  for (const [symbol, target] of Object.entries(alias)) {
+    // A key is matched as written, as tsc matches a `paths` key, so `@lib/`
+    // never claims `@lib`. TypeScript's targets arrive absolute, made so by
+    // the same helper.
+    const path = toAbsoluteAliasTarget(packageRootDir, target);
 
     // Filter out paths that don't resolve to files inside packageRootDir, since
     // they're either third party or doing something not supported

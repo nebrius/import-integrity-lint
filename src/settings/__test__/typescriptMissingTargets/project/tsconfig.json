@@ -3,7 +3,8 @@
     "paths": {
       "@/x": ["./fixed.ts"],
       "@/*": ["./src/*"],
-      "@gen/*": ["./generated/*"]
+      "@gen/*": ["./generated/*"],
+      "@xdir": ["./src/x/"]
     }
   }
 }
