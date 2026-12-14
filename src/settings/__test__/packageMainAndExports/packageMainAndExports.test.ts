@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import { expect, it } from 'vitest';
+
 import { getPackageJsonSettings } from '../../package.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');

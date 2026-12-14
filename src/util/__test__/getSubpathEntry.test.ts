@@ -1,3 +1,5 @@
+import { expect, it } from 'vitest';
+
 import { getSubpathEntry } from '../getSubpathEntry.js';
 
 it('Returns the entry whose key is the longest directory prefix of the file', () => {

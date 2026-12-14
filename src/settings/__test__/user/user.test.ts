@@ -1,6 +1,6 @@
 import { join, sep } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import type {
   ParsedPackageSettings,
@@ -628,7 +628,7 @@ it('Leaves packages named in ignorePackages out of the monorepo entirely', () =>
 });
 
 it('Warns about a name in ignorePackages that matches no workspace package', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   getRepoSettings({
     filename: MONOREPO_FILE_A,
     settings: {

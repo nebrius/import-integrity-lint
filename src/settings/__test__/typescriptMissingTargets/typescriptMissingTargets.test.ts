@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getPackageInfo, initializePackage } from '../../../module/module.js';
 import { getAllPackageSettings } from '../../settings.js';
@@ -15,7 +15,7 @@ const FILE_CONSUMER = join(TEST_PACKAGE_DIR, 'src', 'consumer.ts');
 // ends in `/`, so it names only a folder `src/x/`, which doesn't exist, and
 // not the file `src/x.ts` beside it.
 it('Keeps tsconfig aliases whose targets are missing, so they still claim their imports', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_CONSUMER,
     settings: {

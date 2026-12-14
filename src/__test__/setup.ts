@@ -1,6 +1,7 @@
-import { beforeEach, expect, jest } from '@jest/globals';
+import { RuleTester } from '@typescript-eslint/rule-tester';
 import deepEqual from 'fast-deep-equal';
-import { diff } from 'jest-diff';
+import type { MatcherState } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _testOnlyResetPackageInfo } from '../module/module.js';
 import { _testOnlyResetAllSettings } from '../settings/settings.js';
@@ -47,7 +48,12 @@ function toMatchSpec<
     | StrippedBaseFileDetails
     | StrippedResolvedFileDetails
     | StrippedAnalyzedFileDetails,
->(basePackageInfo: unknown, baseSpec: Record<string, FileDetails>) {
+>(
+  this: MatcherState,
+  basePackageInfo: unknown,
+  baseSpec: Record<string, FileDetails>
+) {
+  const { diff } = this.utils;
   const result = checkPackageObject(basePackageInfo);
   if (result) {
     return result;
@@ -221,13 +227,13 @@ expect.extend({
     basePackageInfo: unknown,
     baseSpec: Record<string, StrippedBaseFileDetails>
   ) {
-    return toMatchSpec(basePackageInfo, baseSpec);
+    return toMatchSpec.call(this, basePackageInfo, baseSpec);
   },
   toMatchResolvedSpec(
     resolvedPackageInfo: unknown,
     resolvedSpec: Record<string, StrippedResolvedFileDetails>
   ) {
-    return toMatchSpec(resolvedPackageInfo, resolvedSpec);
+    return toMatchSpec.call(this, resolvedPackageInfo, resolvedSpec);
   },
   toMatchAnalyzedSpec(
     analyzedPackageInfo: unknown,
@@ -287,7 +293,7 @@ expect.extend({
         }
       }
     }
-    return toMatchSpec(analyzedPackageInfo, analyzedSpec);
+    return toMatchSpec.call(this, analyzedPackageInfo, analyzedSpec);
   },
 });
 
@@ -297,12 +303,12 @@ expect.extend({
 // message is the original error message, so existing `toThrow(...)` assertions
 // keep working.
 let lastConsoleError = '';
-jest.spyOn(console, 'error').mockImplementation((msg: unknown) => {
+vi.spyOn(console, 'error').mockImplementation((msg: unknown) => {
   // `exitWithInternalError` calls console.error twice (message then stack);
   // keep the first, which is what tests assert on.
   if (!lastConsoleError) lastConsoleError = String(msg);
 });
-jest.spyOn(process, 'exit').mockImplementation(() => {
+vi.spyOn(process, 'exit').mockImplementation(() => {
   const message = lastConsoleError;
   lastConsoleError = '';
   throw new Error(message);
@@ -314,3 +320,11 @@ beforeEach(() => {
   _testOnlyResetPackageInfo();
   _testOnlyResetFiles();
 });
+
+// The rule tester runs its cases through the test framework's functions, and
+// finds no globals to use, since Vitest's are off. It derives `itOnly` and
+// `itSkip` from `it`. This is set here, for every test file, so that all of the
+// test setup is in one place.
+RuleTester.afterAll = afterAll;
+RuleTester.describe = describe;
+RuleTester.it = it;

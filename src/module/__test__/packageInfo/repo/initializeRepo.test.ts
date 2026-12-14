@@ -1,6 +1,8 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { afterEach, describe, expect, it } from 'vitest';
+
 import type { ParsedPackageSettings } from '../../../../settings/settings.js';
 import { markSettingsForRefresh } from '../../../../settings/settings.js';
 import type { AnalyzedCodeFileDetails } from '../../../../types/analyzed.js';

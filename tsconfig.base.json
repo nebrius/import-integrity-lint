@@ -16,6 +16,6 @@
     "erasableSyntaxOnly": true,
     "incremental": true,
     "allowJs": true,
-    "types": ["node", "jest"]
+    "types": ["node"]
   }
 }

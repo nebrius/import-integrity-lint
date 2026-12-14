@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import { RuleTester } from '@typescript-eslint/rule-tester';
+import { beforeEach } from 'vitest';
 
 import { _testOnlyResetPackageInfo } from '../../../module/module.js';
 import { _testOnlyResetAllSettings } from '../../../settings/settings.js';

@@ -1,7 +1,7 @@
 import importIntegrityPlugin from './dist/plugin.js';
 
 export default {
-  plugins: ['typescript', 'jest'],
+  plugins: ['typescript', 'vitest'],
   categories: {
     correctness: 'error',
   },
@@ -17,17 +17,16 @@ export default {
     'coverage',
     'node_modules',
     'src/**/__test__/**/project/**/*',
-    'jest.config.ts',
   ],
   overrides: [
     {
       files: ['**/*.test.ts'],
       rules: {
-        'jest/expect-expect': 'error',
-        'jest/no-disabled-tests': 'warn',
-        'jest/no-focused-tests': 'error',
-        'jest/no-identical-title': 'error',
-        'jest/valid-expect': 'error',
+        'vitest/expect-expect': 'error',
+        'vitest/no-disabled-tests': 'warn',
+        'vitest/no-focused-tests': 'error',
+        'vitest/no-identical-title': 'error',
+        'vitest/valid-expect': 'error',
       },
     },
   ],

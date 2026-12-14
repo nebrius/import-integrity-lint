@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getAllPackageSettings } from '../../settings.js';
 
@@ -10,7 +10,7 @@ const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 // ./dist-cjs/ is not inside the outDir ./dist, even though its name starts
 // with "dist", so it isn't mapped back to source
 it('Warns about an export in a sibling of outDir that shares its name prefix', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,

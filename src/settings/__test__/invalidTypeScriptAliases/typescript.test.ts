@@ -1,6 +1,6 @@
 import { join, sep } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getAllPackageSettings } from '../../settings.js';
 
@@ -11,7 +11,7 @@ const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 // crashing the rule outright. The plugin now warns and keeps the alias, as tsc
 // keeps the entry.
 it('Warns about tsconfig.compilerOptions.paths that name nothing on disk instead of throwing', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,

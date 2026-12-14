@@ -99,7 +99,7 @@ TypeScript function overloads are de-duplicated in `computeBaseInfo.ts`. Only th
 
 ### Schema Validation
 
-Use zod v4's native `schema.toJSONSchema()` for ESLint rule option schemas. Accept RegExp values with `z.custom<RegExp>(isRegExp)` (`isRegExp` from `node:util/types`), never `z.instanceof(RegExp)`: ESLint `structuredClone`s rule options, and under Jest the clone comes from a different realm, where `instanceof` fails. JSON Schema can't represent a RegExp, so for those schemas use the `{ unrepresentable: 'any' }` option.
+Use zod v4's native `schema.toJSONSchema()` for ESLint rule option schemas. Accept RegExp values with `z.custom<RegExp>(isRegExp)` (`isRegExp` from `node:util/types`), never `z.instanceof(RegExp)`. ESLint `structuredClone`s rule options, and `instanceof` fails for a RegExp made in another realm, where `isRegExp` doesn't. That happened under Jest, which gave each test file a realm of its own. JSON Schema can't represent a RegExp, so for those schemas use the `{ unrepresentable: 'any' }` option.
 
 ### Path Handling
 

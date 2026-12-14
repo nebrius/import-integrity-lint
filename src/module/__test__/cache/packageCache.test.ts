@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../settings/settings.js';
@@ -127,7 +127,7 @@ afterEach(() => {
 });
 
 it("Doesn't warn about a package whose code files were analyzed", () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   initializePackage(packageSettings);
   expect(warnSpy).not.toHaveBeenCalled();
   warnSpy.mockRestore();

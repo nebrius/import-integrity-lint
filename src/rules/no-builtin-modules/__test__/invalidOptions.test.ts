@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { ESLint } from 'eslint';
 import { Linter } from 'eslint';
+import { expect, it } from 'vitest';
 
 import { noBuiltinModules } from '../rule.js';
 

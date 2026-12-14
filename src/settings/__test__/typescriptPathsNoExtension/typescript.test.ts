@@ -1,5 +1,7 @@
 import { join, sep } from 'node:path';
 
+import { expect, it } from 'vitest';
+
 import type { ParsedPackageSettings } from '../../settings.js';
 import { getAllPackageSettings } from '../../settings.js';
 

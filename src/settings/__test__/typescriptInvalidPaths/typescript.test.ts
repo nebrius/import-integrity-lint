@@ -1,6 +1,6 @@
 import { join, sep } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import type { ParsedPackageSettings } from '../../settings.js';
 import { getAllPackageSettings } from '../../settings.js';
@@ -13,7 +13,7 @@ const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 // name no file, so it is kept and warned about. Its target may be created
 // later, as generated code is.
 it('Keeps tsconfig paths entries that do not resolve to anything on disk, with a warning', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   // The implementation must not throw even though `@missing` and `@missing/*`
   // resolve to nothing on disk.

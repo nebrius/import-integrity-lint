@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { getAllPackageSettings } from '../../settings.js';
 
@@ -26,7 +26,7 @@ function getSettings(projectName: string) {
 }
 
 function spyOnWarnings() {
-  return jest.spyOn(console, 'warn').mockImplementation(() => {});
+  return vi.spyOn(console, 'warn').mockImplementation(() => {});
 }
 let warnSpy: ReturnType<typeof spyOnWarnings>;
 beforeEach(() => {

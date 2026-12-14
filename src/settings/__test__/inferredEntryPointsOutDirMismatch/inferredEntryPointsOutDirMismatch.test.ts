@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getAllPackageSettings } from '../../settings.js';
 
@@ -8,7 +8,7 @@ const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_A = join(TEST_PACKAGE_DIR, 'src', 'a.ts');
 
 it('Warns and skips inferred entries whose path is outside the TypeScript outDir', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,

@@ -1,6 +1,8 @@
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { afterEach, expect, it } from 'vitest';
+
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
 import { getPackageCacheEntryForFile } from '../../../settings/settings.js';
 import type {

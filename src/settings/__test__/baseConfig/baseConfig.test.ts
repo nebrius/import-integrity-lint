@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { isNonTestFile } from '../../../rules/util.js';
 import { getAllPackageSettings, getRepoSettings } from '../../settings.js';
@@ -124,7 +124,7 @@ it('Warns and continues without a base config when the workspace root lookup fai
   // own lint never reads it
   const workspaceDir = mkdtempSync(join(tmpdir(), 'import-integrity-test-'));
   const packageDir = join(workspaceDir, 'packages', 'app');
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     writeFileSync(join(workspaceDir, 'package.json'), '{ broken');
     writeFileSync(join(workspaceDir, 'package-lock.json'), '{}');

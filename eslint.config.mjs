@@ -2,9 +2,9 @@ import { join } from 'node:path';
 
 import { includeIgnoreFile } from '@eslint/compat';
 import js from '@eslint/js';
+import vitest from '@vitest/eslint-plugin';
 import { globalIgnores } from 'eslint/config';
 import { defineConfig } from 'eslint/config';
-import jest from 'eslint-plugin-jest';
 import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import globals from 'globals';
@@ -72,7 +72,7 @@ export default defineConfig([
   },
   {
     files: ['**/*.test.ts'],
-    ...jest.configs['flat/recommended'],
+    ...vitest.configs.recommended,
   },
   eslintPluginPrettierRecommended,
 ]);

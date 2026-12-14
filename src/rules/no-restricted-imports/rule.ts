@@ -54,8 +54,9 @@ function countCaptureGroups(pattern: string | RegExp) {
 
 // Parsing a pattern compiles the { regex } form, so every parsed pattern is a
 // string or a RegExp. RegExps are recognized with isRegExp rather than
-// instanceof, which fails across realms: ESLint structuredClones rule options,
-// and under Jest the clone comes from a different realm than the rule
+// instanceof. ESLint structuredClones rule options, and instanceof fails for a
+// RegExp made in another realm, where isRegExp doesn't. That happened under
+// Jest, which gave each test file a realm of its own.
 const patternSchema = z
   .union([z.string(), regexObjectSchema, z.custom<RegExp>(isRegExp)], {
     error: (issue) => {

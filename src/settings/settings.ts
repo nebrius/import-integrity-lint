@@ -63,7 +63,7 @@ export type ParsedRepoSettings = Exclude<RepoUserSettings, 'mode'> & {
 
 // Honestly the process.argv stuff isn't worth the effort to test, since it
 // involves mocking process.argv, which is a pain.
-/* instanbul ignore next */
+/* istanbul ignore next */
 function argsInclude(strs: string[]) {
   for (const str of strs) {
     if (process.argv.some((arg) => arg.includes(str))) {
@@ -72,7 +72,7 @@ function argsInclude(strs: string[]) {
   }
   return false;
 }
-/* instanbul ignore next */
+/* istanbul ignore next */
 const DEFAULT_MODE =
   // For ESLint we see the original executable path and sniff for the editor
   process.argv[0].includes('Visual Studio Code') ||
@@ -109,7 +109,7 @@ export function markSettingsForRefresh(packageRootDir: string) {
     const repoCacheEntry = repoSettingsCache.get(
       packageCacheEntry.settings.repoRootDir
     );
-    /* instanbul ignore next */
+    /* istanbul ignore next */
     if (!repoCacheEntry) {
       exitWithInternalError(
         'Could not get repo cache settings from package cache settings'

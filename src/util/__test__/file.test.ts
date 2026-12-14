@@ -1,5 +1,7 @@
 import { join, resolve, sep } from 'node:path';
 
+import { beforeEach, expect, it } from 'vitest';
+
 import {
   _testOnlyResetFiles,
   convertToUnixishPath,

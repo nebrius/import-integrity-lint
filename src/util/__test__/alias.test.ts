@@ -1,5 +1,7 @@
 import { join } from 'node:path';
 
+import { describe, expect, it } from 'vitest';
+
 import { getAliasTarget } from '../alias.js';
 
 const ROOT = join('/', 'project');

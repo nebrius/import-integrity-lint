@@ -1,13 +1,13 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getPackageJsonSettings } from '../../package.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 
 it('Skips and warns on conditional exports with no recognized condition', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const result = getPackageJsonSettings(TEST_PACKAGE_DIR);
 

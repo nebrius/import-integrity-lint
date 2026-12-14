@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 
-import { jest } from '@jest/globals';
+import { expect, it, vi } from 'vitest';
 
 import { getAllPackageSettings } from '../../settings.js';
 
@@ -8,7 +8,7 @@ const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
 const FILE_INDEX = join(TEST_PACKAGE_DIR, 'src', 'index.ts');
 
 it('Infers exports pointing at existing files outside outDir directly, alongside mapped compiled exports', () => {
-  const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_INDEX,
