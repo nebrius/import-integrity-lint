@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-import { parseSync } from 'oxc-parser';
+import { parseSync, rawTransferSupported } from 'oxc-parser';
 
 import type { ParsedPackageSettings } from '../settings/settings.js';
 import type {
@@ -19,6 +19,11 @@ import {
 import { exitWithInternalError } from '../util/error.js';
 import { getDependenciesFromPackageJson, getFilesSync } from '../util/files.js';
 import { debug } from '../util/logging.js';
+
+// Raw transfer hands the parser's result to JavaScript without turning it into
+// JSON first, which is most of what a parse costs. A runtime it doesn't
+// support, such as Electron, gets the default transfer, with the same result.
+const RAW_TRANSFER = rawTransferSupported();
 
 type GetEntryPointSpecifier = (filePath: string) => string | undefined;
 type IsExternallyImportedCheck = (filePath: string) => boolean;
@@ -277,6 +282,7 @@ export function computeFileDetails({
   const fileContents = givenFileContents ?? readFileSync(filePath, 'utf-8');
   const result = parseSync(filePath, fileContents, {
     sourceType: 'module',
+    rawTransfer: RAW_TRANSFER,
   });
   if (result.errors.length) {
     debug(
@@ -409,7 +415,9 @@ export function computeFileDetails({
       moduleSpecifierNodeRange
     );
 
-    const result = parseSync(randomUUID() + '.ts', moduleSpecifierText);
+    const result = parseSync(randomUUID() + '.ts', moduleSpecifierText, {
+      rawTransfer: RAW_TRANSFER,
+    });
 
     // Make sure we parsed the text correctly
     /* istanbul ignore if */
@@ -460,7 +468,7 @@ export function computeFileDetails({
   );
 
   // The range of the top-level statement holding a position. Export statements
-  // are always top level, and the AST is only parsed when this is first called
+  // are always top level
   function getTopLevelStatementRange(position: number): [number, number] {
     const statement = result.program.body.find(
       (node) => node.start <= position && position < node.end
