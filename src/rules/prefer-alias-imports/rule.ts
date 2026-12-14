@@ -4,9 +4,13 @@ import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
 import { resolveModuleSpecifier } from '../../module/computeResolvedInfo.js';
+import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
 import type { BaseModuleSpecifierNodeRange } from '../../types/base.js';
-import { getAliasTarget } from '../../util/alias.js';
-import { getTextForRange } from '../../util/code.js';
+import {
+  getAliasTarget,
+  getWildcardAliasesContaining,
+} from '../../util/alias.js';
+import { getTextForRange, isRelativeSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import {
   convertToUnixishPath,
@@ -26,18 +30,49 @@ const schema = z
   .optional();
 type Options = z.infer<typeof schema>;
 
-/**
- * The wildcard aliases whose target contains an absolute path, the longest
- * (most specific) target first.
- */
-function getWildcardAliasesContaining(
-  absolutePath: string,
-  wildcardAliases: Record<string, string>
-): Array<{ symbol: string; path: string }> {
-  return Object.entries(wildcardAliases)
-    .filter(([, path]) => absolutePath.startsWith(path))
-    .map(([symbol, path]) => ({ symbol, path }))
-    .sort((a, b) => b.path.length - a.path.length);
+// Whether a table has no keys, found without listing them
+function isEmpty(table: Record<string, string>) {
+  for (const _key in table) {
+    return false;
+  }
+  return true;
+}
+
+// The file each fixed alias names, found by resolving the alias as an import,
+// so it is the file an import through the alias reaches. An alias that reaches
+// no file, such as one named after a Node builtin, stays out and can't hide
+// another alias for the same file. The first alias for a file wins. No alias
+// key is a relative path, so where it is resolved from changes only whether a
+// name with no file behind it is a listed package, and it names no file either
+// way.
+//
+// The map depends only on the fixed aliases and on which files the package
+// has. A package info never gains or loses a file, since a change to the set
+// of files builds a new one, so the map is built once per package info and not
+// for every file linted.
+const fixedAliasByFileCache = new WeakMap<
+  AnalyzedPackageInfo,
+  Map<string, string>
+>();
+
+function getFixedAliasByFile(packageInfo: AnalyzedPackageInfo) {
+  let fixedAliasByFile = fixedAliasByFileCache.get(packageInfo);
+  if (fixedAliasByFile === undefined) {
+    const { fixedAliases, packageRootDir } = packageInfo;
+    fixedAliasByFile = new Map();
+    for (const alias of Object.keys(fixedAliases)) {
+      const file = resolveModuleSpecifier(
+        packageInfo,
+        packageRootDir,
+        alias
+      ).resolvedModulePath;
+      if (file !== undefined && !fixedAliasByFile.has(file)) {
+        fixedAliasByFile.set(file, alias);
+      }
+    }
+    fixedAliasByFileCache.set(packageInfo, fixedAliasByFile);
+  }
+  return fixedAliasByFile;
 }
 
 function getAliasInternalPathSegments(absolutePath: string, aliasPath: string) {
@@ -113,12 +148,10 @@ export const preferAliasImports = createRule<
     const { wildcardAliases, fixedAliases } = packageInfo;
 
     // No aliases configured — nothing to enforce
-    if (
-      Object.keys(wildcardAliases).length === 0 &&
-      Object.keys(fixedAliases).length === 0
-    ) {
+    if (isEmpty(wildcardAliases) && isEmpty(fixedAliases)) {
       return {};
     }
+    const fixedAliasByFile = getFixedAliasByFile(packageInfo);
 
     const {
       mode = MODE_DEFAULT,
@@ -130,23 +163,6 @@ export const preferAliasImports = createRule<
       context.filename,
       wildcardAliases
     ).at(0);
-
-    // The file each fixed alias names, found by resolving the alias as an
-    // import, so it is the file an import through the alias reaches. An alias
-    // that reaches no file, such as one named after a Node builtin, stays out
-    // and can't hide another alias for the same file. The first alias for a
-    // file wins.
-    const fixedAliasByFile = new Map<string, string>();
-    for (const alias of Object.keys(fixedAliases)) {
-      const file = resolveModuleSpecifier(
-        packageInfo,
-        context.filename,
-        alias
-      ).resolvedModulePath;
-      if (file !== undefined && !fixedAliasByFile.has(file)) {
-        fixedAliasByFile.set(file, alias);
-      }
-    }
 
     // Whether a file under a wildcard alias is local to the file being linted:
     // the alias is this file's home alias, and the two share at least
@@ -265,7 +281,7 @@ export const preferAliasImports = createRule<
         continue;
       }
 
-      if (moduleSpecifier.startsWith('.')) {
+      if (isRelativeSpecifier(moduleSpecifier)) {
         // --- Relative import: check if it should use an alias ---
 
         // A fixed alias for the file comes first. The map was built by

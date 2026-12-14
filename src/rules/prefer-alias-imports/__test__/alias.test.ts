@@ -334,6 +334,34 @@ ruleTester.run('prefer-alias-imports (relative-if-local)', preferAliasImports, {
       filename: FILE_INDEX,
       settings: WILDCARD_SETTINGS,
     },
+    // An alias whose key starts with `.` is ignored, since a specifier written
+    // that way is always resolved relative to the file that imports it. Each
+    // of these was reported as written through the alias, unchanged
+    ...[
+      `import { Button } from './components/Button';\n`,
+      `import { Button } from './components/Button.js';\n`,
+    ].map((code) => ({
+      code,
+      filename: FILE_INDEX,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          alias: { './components/Button': './src/components/Button.ts' },
+          mode: 'fix',
+        },
+      },
+    })),
+    {
+      code: `import { Button } from './components/Button';\n`,
+      filename: FILE_INDEX,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          alias: { './*': './src/*' },
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [

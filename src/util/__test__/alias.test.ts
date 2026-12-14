@@ -1,8 +1,8 @@
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { getAliasTarget } from '../alias.js';
+import { getAliasTarget, getWildcardAliasesContaining } from '../alias.js';
 
 const ROOT = join('/', 'project');
 const SRC = join(ROOT, 'src') + '/';
@@ -112,5 +112,70 @@ describe('getAliasTarget', () => {
         join(SRC, 'x')
       );
     });
+  });
+});
+
+describe('getWildcardAliasesContaining', () => {
+  // Targets as settings store them: native, with a trailing separator for a
+  // folder
+  const SRC_DIR = join(ROOT, 'src') + sep;
+  const COMPONENTS_DIR = join(ROOT, 'src', 'components') + sep;
+  const BUTTON = join(ROOT, 'src', 'components', 'Button.ts');
+
+  function getSymbols(path: string, wildcardAliases: Record<string, string>) {
+    return getWildcardAliasesContaining(path, wildcardAliases).map(
+      ({ symbol }) => symbol
+    );
+  }
+
+  it.each([
+    ['shorter first', { '@/': SRC_DIR, '@c/': COMPONENTS_DIR }],
+    ['longer first', { '@c/': COMPONENTS_DIR, '@/': SRC_DIR }],
+  ])(
+    'puts the longest target first, declared %s',
+    (_order, wildcardAliases: Record<string, string>) => {
+      expect(getSymbols(BUTTON, wildcardAliases)).toEqual(['@c/', '@/']);
+    }
+  );
+
+  it('keeps the declared order of aliases with the same target', () => {
+    expect(getSymbols(BUTTON, { '~/': SRC_DIR, '@/': SRC_DIR })).toEqual([
+      '~/',
+      '@/',
+    ]);
+    expect(getSymbols(BUTTON, { '@/': SRC_DIR, '~/': SRC_DIR })).toEqual([
+      '@/',
+      '~/',
+    ]);
+  });
+
+  it('leaves out a folder whose name only starts the same way', () => {
+    expect(
+      getSymbols(join(ROOT, 'src-extra', 'x.ts'), { '@/': SRC_DIR })
+    ).toEqual([]);
+  });
+
+  it('orders a target that is not a folder by length among folders', () => {
+    // `icons/*` to `src/i*` names `src/icons/x.ts` for `icons/cons/x.ts`
+    const wildcardAliases = {
+      '@/': SRC_DIR,
+      'icons/': join(ROOT, 'src', 'i'),
+      '@icons/': join(ROOT, 'src', 'icons') + sep,
+    };
+    expect(
+      getSymbols(join(ROOT, 'src', 'icons', 'x.ts'), wildcardAliases)
+    ).toEqual(['@icons/', 'icons/', '@/']);
+  });
+
+  it('returns nothing for a path under no target', () => {
+    expect(getSymbols(join(ROOT, 'tests', 'x.ts'), { '@/': SRC_DIR })).toEqual(
+      []
+    );
+  });
+
+  it("gives each table's own answer for one path", () => {
+    expect(getSymbols(BUTTON, { '@/': SRC_DIR })).toEqual(['@/']);
+    expect(getSymbols(BUTTON, { '@c/': COMPONENTS_DIR })).toEqual(['@c/']);
+    expect(getSymbols(BUTTON, { '@/': SRC_DIR })).toEqual(['@/']);
   });
 });

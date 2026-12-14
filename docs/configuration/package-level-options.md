@@ -19,6 +19,7 @@ Default: aliases in `tsconfig.json`
 Import Integrity defaults to the `paths` in `tsconfig.json`, if present, read the way TypeScript reads them: through `extends`, so a config's own `paths` replace its base's and an inherited `baseUrl` applies. There are a few limitations:
 
 - Aliases that point to files outside of `packageRootDir` are ignored
+- Aliases whose key is a relative path (starting with `./` or `../`, or exactly `.` or `..`) are ignored, since a relative module specifier is always resolved relative to the importing file
 - Aliases with more than one file, e.g. `"@/": ["a.ts", "b.ts"]`, are ignored
 - Aliases whose key and file don't both end with a `*`, unless neither contains one, are ignored with a warning, e.g. `"@/*": ["./src/index.ts"]` or `"@/*.js": ["./src/*.js"]`
 

@@ -1032,6 +1032,43 @@ describe('Names of Object.prototype members', () => {
   );
 });
 
+// As in TypeScript, only `.` and `..`, alone or followed by a separator, are
+// relative. Any other name that starts with a dot goes through the aliases, and
+// is third party when none claims it, even beside a file it would name as a
+// relative path.
+describe('A name that starts with a dot', () => {
+  it.each<
+    [Record<string, string>, Record<string, string>, string[], string, string]
+  >([
+    [{}, {}, ['.storybook/x.ts'], '.storybook/x', 'third party'],
+    [{}, {}, ['.config.ts'], '.config', 'third party'],
+    [
+      {},
+      { '.storybook/': join(LAYOUT_DIR, 'stories') + sep },
+      ['stories/x.ts'],
+      '.storybook/x',
+      'stories/x.ts',
+    ],
+    [
+      { '.config': join(LAYOUT_DIR, 'config.ts') },
+      {},
+      ['config.ts'],
+      '.config',
+      'config.ts',
+    ],
+  ])(
+    'with fixed %j and wildcard %j aliases and %j: %s resolves to %s',
+    (fixedAliases, wildcardAliases, layout, specifier, expected) => {
+      expect(
+        resolveStatement(layout, `import '${specifier}';`, {
+          fixedAliases,
+          wildcardAliases,
+        })
+      ).toBe(expected);
+    }
+  );
+});
+
 describe('Unresolved', () => {
   it.each([
     // A written JavaScript extension never names a folder's index

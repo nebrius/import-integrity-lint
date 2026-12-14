@@ -5,7 +5,11 @@ import type { Ignore } from 'ignore';
 import ignore from 'ignore';
 
 import type { GenericContext } from '../types/context.js';
-import { escapeRegExp, isDeclarationFile } from '../util/code.js';
+import {
+  escapeRegExp,
+  isDeclarationFile,
+  isRelativeSpecifier,
+} from '../util/code.js';
 import { exitWithError, exitWithInternalError } from '../util/error.js';
 import {
   getMonorepoPackages,
@@ -347,8 +351,10 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     const path = toAbsoluteAliasTarget(packageRootDir, target);
 
     // Filter out paths that don't resolve to files inside packageRootDir, since
-    // they're either third party or doing something not supported
-    if (!isPathWithinDir(packageRootDir, path)) {
+    // they're either third party or doing something not supported. A key that
+    // is a relative path names no alias, since a specifier written that way
+    // is always resolved relative to the file that imports it.
+    if (!isPathWithinDir(packageRootDir, path) || isRelativeSpecifier(symbol)) {
       continue;
     }
 

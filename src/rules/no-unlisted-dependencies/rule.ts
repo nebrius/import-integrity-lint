@@ -1,4 +1,4 @@
-import { isUrlSpecifier } from '../../util/code.js';
+import { isRelativeSpecifier, isUrlSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import { isListedDependency } from '../../util/files.js';
 import { createReporter, createRule, getESMInfo, isTypeOnly } from '../util.js';
@@ -64,7 +64,7 @@ export const noUnlistedDependencies = createRule({
       /* istanbul ignore if */
       if (
         statement.moduleSpecifier === undefined ||
-        statement.moduleSpecifier.startsWith('.')
+        isRelativeSpecifier(statement.moduleSpecifier)
       ) {
         exitWithInternalError(
           `Module specifier ${String(statement.moduleSpecifier)} was misclassified as a third party import`

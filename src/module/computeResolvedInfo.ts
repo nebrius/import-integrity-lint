@@ -17,6 +17,7 @@ import {
   getDeclarationPathFor,
   hasSpecifierPrefix,
   isNodeBuiltinSpecifier,
+  isRelativeSpecifier,
   isUrlSpecifier,
 } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
@@ -151,7 +152,7 @@ export function resolveModuleSpecifier(
   // when an alias claims it. A relative specifier ending in `/`, `.` or `..`
   // names only a folder, as in tsc. Resolving it drops that signal, so a
   // trailing separator carries it on.
-  const isRelative = moduleSpecifier.startsWith('.');
+  const isRelative = isRelativeSpecifier(moduleSpecifier);
   const firstPartyPath = isRelative
     ? resolve(dirname(filePath), moduleSpecifier) +
       (/(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier) ? sep : '')

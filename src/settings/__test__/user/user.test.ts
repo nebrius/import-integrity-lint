@@ -423,6 +423,42 @@ it('Ignores aliases that point outside of packageRootDir', () => {
   expect(packageSettings.wildcardAliases).toEqual({});
 });
 
+// A relative specifier is always resolved relative to the file that imports
+// it, so no import could go through such an alias. As in TypeScript, only `.`
+// and `..`, alone or followed by a separator, make a specifier relative, so a
+// key such as `.a` is an alias like any other.
+it('Ignores aliases whose key is a relative path', () => {
+  const { packageSettings } = getAllPackageSettings({
+    filename: FILE_A,
+    settings: {
+      'import-integrity': {
+        packageRootDir: TEST_PACKAGE_DIR,
+        alias: {
+          './a': 'src/a.ts',
+          '../a': 'src/a.ts',
+          '.': 'src/a.ts',
+          './*': './src/*',
+          '.a': 'src/a.ts',
+          '.src/*': './src/*',
+          '@a': 'src/a.ts',
+          '@/*': './src/*',
+        },
+      },
+    },
+  });
+  if (!packageSettings) {
+    throw new Error('packageSettings should be defined');
+  }
+  expect(packageSettings.fixedAliases).toEqual({
+    '.a': join(TEST_PACKAGE_DIR, 'src', 'a.ts'),
+    '@a': join(TEST_PACKAGE_DIR, 'src', 'a.ts'),
+  });
+  expect(packageSettings.wildcardAliases).toEqual({
+    '.src/': join(TEST_PACKAGE_DIR, 'src') + sep,
+    '@/': join(TEST_PACKAGE_DIR, 'src') + sep,
+  });
+});
+
 // ─── getRepoSettings: single-repo ───────────────────────────────────────────
 
 it('Returns full single-repo structure from getRepoSettings', () => {

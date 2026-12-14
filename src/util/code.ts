@@ -187,6 +187,17 @@ export function hasSpecifierPrefix(moduleSpecifier: string) {
   return /^[a-z][a-z0-9+-]+:/i.test(moduleSpecifier);
 }
 
+/**
+ * Whether a module specifier is read as a path relative to the file that
+ * imports it: `.` or `..`, alone or followed by a separator, as TypeScript
+ * reads it. Such a specifier never goes through an alias, so an alias whose
+ * key is one is ignored. Any other specifier that starts with a dot, such as
+ * `.storybook/x`, is a name like any other.
+ */
+export function isRelativeSpecifier(moduleSpecifier: string) {
+  return /^\.\.?(?:$|[\\/])/.test(moduleSpecifier);
+}
+
 const URL_SCHEMES = ['http:', 'https:', 'file:', 'data:'];
 
 /**
