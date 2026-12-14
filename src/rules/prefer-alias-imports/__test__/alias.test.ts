@@ -145,6 +145,16 @@ ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  Button,\n} from './components/Button';\n`,
+      filename: FILE_INDEX,
+      settings: WILDCARD_SETTINGS,
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias', line: 3, column: 8, endColumn: 29 }],
+      output: `import {\n  Button,\n} from '@/components/Button';\n`,
+    },
     // Relative import replaceable by wildcard alias (from src/index.ts)
     {
       code: `import { Button } from './components/Button';\n`,

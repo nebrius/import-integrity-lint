@@ -91,7 +91,7 @@ export const noUnlistedDependencies = createRule({
 
       context.report({
         messageId: 'unlistedDependency',
-        loc: getLocFromRange(context, statement.statementNodeRange),
+        loc: getLocFromRange(context, statement.moduleSpecifierNodeRange),
         data: {
           specifier: statement.moduleSpecifier,
         },

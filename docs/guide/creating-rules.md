@@ -20,7 +20,13 @@ In monorepos, `packageSettings` may come from a package-local Import Integrity c
 
 See the TypeScript types for full details, which are reasonably well commented.
 
-Each ESM entry includes two AST node ranges: `statementNodeRange` and `reportNodeRange`. A range is the start and end string indices of the node in the original source code. The first range is the range for the entire statement, and the second is a "report" range that is almost always what you want to pass to `context.report`. The report range is scoped to the most useful AST node representing the import, export, or reexport. For example, in `import { foo } from './bar'`, the statement range represents all of the code, and the report range is scoped to just `foo`. A renamed specifier's report range covers both names (`foo as baz`), a declaration's covers its name (`foo` in `export const foo = 1`), and `export * from './bar'`, which names nothing, gets the whole statement.
+Each ESM entry includes up to three AST node ranges. A range is the start and end string indices of the node in the original source code. Report at the range your problem is about:
+
+- `statementNodeRange`, on every entry, covers the whole statement. Use it for a problem with the statement's own form, such as an `export *` with no name in an entry point.
+- `moduleSpecifierNodeRange`, on every import and re-export, covers the module specifier as written, quotes and any query hint included (`'./bar?raw'`). For `import()` it covers the expression passed in, even when that isn't a string. Use it for a problem with the module a statement names, such as a package that isn't listed in `package.json`.
+- `symbolNodeRange` covers the names an entry writes: `foo` in `import { foo } from './bar'`, both names in `foo as baz`, `foo` in `export const foo = 1`, and `default` in `export default 1`. Use it for a problem with one name. A side effect import, `import()` and an `export *` with no name write no name, so they don't have it, and the types say so.
+
+An import or re-export statement that names several things, such as `import { a, b } from './bar'`, has an entry for each name, and every one of them has the same statement and module specifier ranges. A rule that reports a problem with the module once per entry reports the same thing once per name.
 
 See [`getLocFromRange`](#getlocfromrangecontext-range) for more information on using ranges to report errors.
 
@@ -55,7 +61,7 @@ As we read in the previous section, Import Integrity provides AST ranges for rep
 ```js
 context.report({
   messageId: 'someMessageId',
-  loc: getLocFromRange(context, someImportEntry.reportNodeRange),
+  loc: getLocFromRange(context, someImportEntry.symbolNodeRange),
 });
 ```
 

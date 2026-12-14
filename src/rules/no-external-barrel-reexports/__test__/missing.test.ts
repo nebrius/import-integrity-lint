@@ -45,6 +45,26 @@ ruleTester.run('no-external-barrel-reexports', noExternalBarrelReexports, {
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `export * from\n  'node:path';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'noExternalBarrelReexports',
+          line: 2,
+          column: 3,
+          endColumn: 14,
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `export * from 'node:path';`,
       filename: FILE_A,

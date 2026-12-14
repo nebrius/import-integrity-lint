@@ -137,12 +137,20 @@ export function getFileChange(
   return 'ranges';
 }
 
+// The positions of an entry, which a ranges-only change moves without changing
+// what the entry says
+const RANGE_KEYS = new Set([
+  'statementNodeRange',
+  'moduleSpecifierNodeRange',
+  'symbolNodeRange',
+]);
+
 function hasEsmEntryChanged<T extends BaseESMStatement>(
   previous: T,
   updated: T
 ) {
   for (const key of Object.keys(previous)) {
-    if (key === 'statementNodeRange' || key === 'reportNodeRange') {
+    if (RANGE_KEYS.has(key)) {
       continue;
     }
     if (
@@ -234,18 +242,17 @@ function haveStatementsChanged(
 // The range from the first name an import or export entry writes to the last:
 // `a`, `a as b`, a declared name, or `default` through the name of a default
 // export. oxc gives null positions for a name that isn't written, such as the
-// imported name of a namespace import. An entry that writes no name at all, as
-// in `export * from './a'`, gets the range of its statement.
+// imported name of a namespace import. Only `export * from './a'` writes no
+// name at all, and gets `undefined`.
 function getNamesRange(
-  names: { start: number | null; end: number | null }[],
-  statementNodeRange: [number, number]
-): [number, number] {
+  names: { start: number | null; end: number | null }[]
+): [number, number] | undefined {
   const written = names.filter(
     (name): name is { start: number; end: number } =>
       name.start !== null && name.end !== null
   );
   if (written.length === 0) {
-    return statementNodeRange;
+    return undefined;
   }
   return [
     Math.min(...written.map(({ start }) => start)),
@@ -295,10 +302,30 @@ export function computeFileDetails({
   const isEntryPoint = fileDetails.entryPointSpecifier !== undefined;
   const isExternallyImported = fileDetails.isExternallyImported;
 
+  // The names range of an entry that always writes a name, which is every entry
+  // but an `export *` with no name
+  function getSymbolNodeRange(
+    namesRange: [number, number] | undefined,
+    statementNodeRange: [number, number]
+  ): [number, number] {
+    /* istanbul ignore if */
+    if (!namesRange) {
+      exitWithInternalError('An import or export entry writes no name', {
+        filePath,
+        range: statementNodeRange,
+      });
+    }
+    return namesRange;
+  }
+
   for (const importEntry of result.module.staticImports) {
     const statementNodeRange: [number, number] = [
       importEntry.start,
       importEntry.end,
+    ];
+    const moduleSpecifierNodeRange: [number, number] = [
+      importEntry.moduleRequest.start,
+      importEntry.moduleRequest.end,
     ];
     // A query hint such as `?raw` is recorded apart from the specifier, here
     // and for every other statement, so that later phases and rules read a
@@ -316,7 +343,7 @@ export function computeFileDetails({
       fileDetails.sideEffectImports.push({
         type: 'sideEffectImport',
         statementNodeRange,
-        reportNodeRange: statementNodeRange,
+        moduleSpecifierNodeRange,
         ...specifierFields,
       });
       continue;
@@ -324,8 +351,8 @@ export function computeFileDetails({
 
     // Otherwise we continue processing regular imports
     for (const entry of importEntry.entries) {
-      const reportNodeRange = getNamesRange(
-        [entry.importName, entry.localName],
+      const symbolNodeRange = getSymbolNodeRange(
+        getNamesRange([entry.importName, entry.localName]),
         statementNodeRange
       );
       const importAlias = entry.localName.value;
@@ -336,7 +363,8 @@ export function computeFileDetails({
           type: 'barrelImport',
           importAlias,
           statementNodeRange,
-          reportNodeRange,
+          moduleSpecifierNodeRange,
+          symbolNodeRange,
           ...specifierFields,
           isTypeImport: entry.isType,
         });
@@ -354,7 +382,8 @@ export function computeFileDetails({
           importName,
           importAlias,
           statementNodeRange,
-          reportNodeRange,
+          moduleSpecifierNodeRange,
+          symbolNodeRange,
           ...specifierFields,
           isTypeImport: entry.isType,
         });
@@ -368,12 +397,17 @@ export function computeFileDetails({
       importEntry.end,
     ];
 
-    // Unfortunately OXC only gives us the range of the specifier, but not what
-    // it is. We extract this out and reparse it to see what it contains
-    const moduleSpecifierText = getTextForRange(fileContents, [
+    const moduleSpecifierNodeRange: [number, number] = [
       importEntry.moduleRequest.start,
       importEntry.moduleRequest.end,
-    ]);
+    ];
+
+    // Unfortunately OXC only gives us the range of the specifier, but not what
+    // it is. We extract this out and reparse it to see what it contains
+    const moduleSpecifierText = getTextForRange(
+      fileContents,
+      moduleSpecifierNodeRange
+    );
 
     const result = parseSync(randomUUID() + '.ts', moduleSpecifierText);
 
@@ -382,7 +416,7 @@ export function computeFileDetails({
     if (result.errors.length || result.program.body.length !== 1) {
       exitWithInternalError(`Error reparsing "${moduleSpecifierText}"`, {
         filePath,
-        range: [importEntry.moduleRequest.start, importEntry.moduleRequest.end],
+        range: moduleSpecifierNodeRange,
       });
     }
 
@@ -406,7 +440,7 @@ export function computeFileDetails({
     fileDetails.dynamicImports.push({
       type: 'dynamicImport',
       statementNodeRange,
-      reportNodeRange: statementNodeRange,
+      moduleSpecifierNodeRange,
       ...(moduleSpecifier === undefined
         ? { moduleSpecifier }
         : splitSpecifierQuery(moduleSpecifier)),
@@ -452,16 +486,17 @@ export function computeFileDetails({
       // An exported import's entry spans its specifier in the export statement
       // (`fs`, or `a as b`), but its imported name points into the import
       // statement, so the names can't give its range
-      const reportNodeRange: [number, number] = isExportOfImport
+      const namesRange: [number, number] | undefined = isExportOfImport
         ? [entry.start, entry.end]
-        : getNamesRange(
-            [entry.importName, entry.localName, entry.exportName],
-            statementNodeRange
-          );
+        : getNamesRange([entry.importName, entry.localName, entry.exportName]);
 
       // Check if this is a reexport
       if (entry.moduleRequest && !isExportOfImport) {
         const specifierFields = splitSpecifierQuery(entry.moduleRequest.value);
+        const moduleSpecifierNodeRange: [number, number] = [
+          entry.moduleRequest.start,
+          entry.moduleRequest.end,
+        ];
         const isBarrel =
           // All indicates there is an alias, aka `export * as a from './a'`
           entry.importName.kind === 'All' ||
@@ -473,12 +508,22 @@ export function computeFileDetails({
           fileDetails.barrelReexports.push({
             type: 'barrelReexport',
             ...specifierFields,
-            exportName: exportName ?? undefined,
+            // Only `export * as name` writes a symbol. A name can be the empty
+            // string (`export * as '' from './a'`), so this tests for null.
+            ...(exportName !== null
+              ? {
+                  exportName,
+                  symbolNodeRange: getSymbolNodeRange(
+                    namesRange,
+                    statementNodeRange
+                  ),
+                }
+              : { exportName: undefined }),
             isTypeReexport: entry.isType,
             isEntryPoint,
             isExternallyImported,
             statementNodeRange,
-            reportNodeRange,
+            moduleSpecifierNodeRange,
           });
         } else {
           const importName = entry.importName.name;
@@ -500,7 +545,8 @@ export function computeFileDetails({
             isEntryPoint,
             isExternallyImported,
             statementNodeRange,
-            reportNodeRange,
+            moduleSpecifierNodeRange,
+            symbolNodeRange: getSymbolNodeRange(namesRange, statementNodeRange),
           });
         }
       }
@@ -522,7 +568,7 @@ export function computeFileDetails({
           isExternallyImported,
           isTypeExport: entry.isType,
           statementNodeRange,
-          reportNodeRange,
+          symbolNodeRange: getSymbolNodeRange(namesRange, statementNodeRange),
         });
       }
     }

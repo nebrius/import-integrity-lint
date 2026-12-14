@@ -59,6 +59,22 @@ import { DurableObject } from 'cloudflare:workers';`,
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  readFileSync,\n} from 'fs';`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'missingNodePrefix', line: 3, column: 8, endColumn: 12 },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+      output: `import {\n  readFileSync,\n} from 'node:fs';`,
+    },
     {
       code: `import fs from 'fs';`,
       filename: FILE_A,

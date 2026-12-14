@@ -35,7 +35,7 @@ export const noUnnamedEntryPointExports = createRule({
     for (const reexportEntry of fileInfo.barrelReexports) {
       if (!reexportEntry.exportName) {
         context.report({
-          loc: getLocFromRange(context, reexportEntry.reportNodeRange),
+          loc: getLocFromRange(context, reexportEntry.statementNodeRange),
           messageId: 'noUnnamedEntryPointExports',
         });
       }

@@ -235,7 +235,10 @@ export const a2 = 10;
     export const a3 = 10;
     `,
       filename: FILE_A,
-      errors: [{ messageId: 'noTestOnlyImports' }],
+      // Reported at the name
+      errors: [
+        { messageId: 'noTestOnlyImports', line: 4, column: 18, endColumn: 20 },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

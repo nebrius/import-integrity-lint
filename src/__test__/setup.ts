@@ -13,6 +13,16 @@ import type {
   StrippedResolvedFileDetails,
 } from './util.js';
 
+// A shallow copy of an entry without the positions it carries, which
+// expectations leave out
+function stripRanges<T extends object>(entry: T): Partial<T> {
+  const copy = { ...entry } as Record<string, unknown>;
+  delete copy.statementNodeRange;
+  delete copy.moduleSpecifierNodeRange;
+  delete copy.symbolNodeRange;
+  return copy as Partial<T>;
+}
+
 function checkPackageObject(packageInfo: unknown) {
   if (typeof packageInfo !== 'object' || packageInfo === null) {
     return {
@@ -169,10 +179,7 @@ function toMatchSpec<
     }
 
     function compareSet(expected: object[], actual: BaseESMStatement[]) {
-      const actualStripped = actual.map(
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        ({ statementNodeRange, reportNodeRange, ...rest }) => rest
-      );
+      const actualStripped = actual.map(stripRanges);
       if (!deepEqual(expected, actualStripped)) {
         const formattedDiff = diff(expected, actualStripped);
         /* istanbul ignore if */
@@ -239,9 +246,7 @@ expect.extend({
     // and the comparison can't recurse back through the import graph. The
     // key set here is the one `StrippedOrigin` in util.ts omits.
     function stripReference<T extends object>(reference: T): T {
-      const copy = { ...reference } as Record<string, unknown>;
-      delete copy.statementNodeRange;
-      delete copy.reportNodeRange;
+      const copy = stripRanges(reference) as Record<string, unknown>;
       delete copy.rootExportEntry;
       delete copy.importedBy;
       delete copy.barrelImportedBy;

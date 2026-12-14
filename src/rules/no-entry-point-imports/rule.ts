@@ -45,7 +45,7 @@ export const noEntryPointImports = createRule({
       ) {
         context.report({
           messageId: 'noEntryPointImports',
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          loc: getLocFromRange(context, importEntry.symbolNodeRange),
         });
       }
     }
@@ -64,7 +64,7 @@ export const noEntryPointImports = createRule({
       if (fileDetails.entryPointSpecifier || fileDetails.isExternallyImported) {
         context.report({
           messageId: 'noEntryPointImports',
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
         });
       }
     }

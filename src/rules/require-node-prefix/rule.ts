@@ -1,12 +1,9 @@
-import type { TSESTree } from '@typescript-eslint/utils';
-
-import { hasSpecifierPrefix, isNodeBuiltinSpecifier } from '../../util/code.js';
-import { exitWithInternalError } from '../../util/error.js';
+import {
+  getTextForRange,
+  hasSpecifierPrefix,
+  isNodeBuiltinSpecifier,
+} from '../../util/code.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
-
-type ImportDeclaration = TSESTree.ImportDeclaration | TSESTree.ImportExpression;
-type ReexportDeclaration =
-  TSESTree.ExportNamedDeclarationWithSource | TSESTree.ExportAllDeclaration;
 
 export const requireNodePrefix = createRule({
   name: 'require-node-prefix',
@@ -57,26 +54,20 @@ export const requireNodePrefix = createRule({
         isNodeBuiltinSpecifier(moduleSpecifier) &&
         !hasSpecifierPrefix(moduleSpecifier)
       ) {
-        const { statementNodeRange } = importEntry;
+        const { moduleSpecifierNodeRange } = importEntry;
         context.report({
-          loc: getLocFromRange(context, statementNodeRange),
+          loc: getLocFromRange(context, moduleSpecifierNodeRange),
           messageId: 'missingNodePrefix',
           fix(fixer) {
-            const sourceNode = context.sourceCode.getNodeByRangeIndex(
-              statementNodeRange[0]
-            ) as ImportDeclaration | ReexportDeclaration;
-            /* istanbul ignore if */
-            if (!('raw' in sourceNode.source)) {
-              exitWithInternalError(
-                `Property "raw" is missing in sourceNode.source`
-              );
-            }
-            return fixer.replaceText(
-              sourceNode.source,
-              sourceNode.source.raw.replace(
-                moduleSpecifier,
-                `node:${moduleSpecifier}`
-              )
+            // The specifier is recorded without its quotes or a query hint
+            // such as `?raw`, so replacing it within the text as written keeps
+            // both
+            return fixer.replaceTextRange(
+              moduleSpecifierNodeRange,
+              getTextForRange(
+                context.sourceCode.text,
+                moduleSpecifierNodeRange
+              ).replace(moduleSpecifier, `node:${moduleSpecifier}`)
             );
           },
         });

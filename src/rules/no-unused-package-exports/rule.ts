@@ -74,7 +74,7 @@ export const noUnusedPackageExports = createRule<
       if (exportEntry.externallyImportedBy.length === 0) {
         context.report({
           messageId: 'noUnusedPackageExports',
-          loc: getLocFromRange(context, exportEntry.reportNodeRange),
+          loc: getLocFromRange(context, exportEntry.symbolNodeRange),
           data: {
             name: exportEntry.exportName,
           },

@@ -136,16 +136,27 @@ export const noTestImportsInProd = createRule({
       ) {
         continue;
       }
+      // First check if the imported file is a test file, a problem with the
+      // module the statement names
       if (
-        // First check if the imported file is a test file
-        (importEntry.resolvedModulePath &&
-          !isNonTestFile(importEntry.resolvedModulePath)) ||
-        // Now check if the imported symbol is in production but intended to be
-        // test only
-        ('importName' in importEntry && isTestOnlyName(importEntry.importName))
+        importEntry.resolvedModulePath &&
+        !isNonTestFile(importEntry.resolvedModulePath)
       ) {
         context.report({
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
+          messageId: 'noTestImports',
+        });
+        continue;
+      }
+
+      // Now check if the imported symbol is in production but intended to be
+      // test only, a problem with that name
+      if (
+        'importName' in importEntry &&
+        isTestOnlyName(importEntry.importName)
+      ) {
+        context.report({
+          loc: getLocFromRange(context, importEntry.symbolNodeRange),
           messageId: 'noTestImports',
         });
         continue;
@@ -164,7 +175,16 @@ export const noTestImportsInProd = createRule({
       const testOnlyName = testOnlyReach.get(importEntry);
       if (testOnlyName !== undefined) {
         context.report({
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          // A single import or reexport reaches it through its one name. A
+          // namespace import, `import()` or `export *` takes the module whole,
+          // so it reaches it through the module it names.
+          loc: getLocFromRange(
+            context,
+            importEntry.type === 'singleImport' ||
+              importEntry.type === 'singleReexport'
+              ? importEntry.symbolNodeRange
+              : importEntry.moduleSpecifierNodeRange
+          ),
           messageId:
             importEntry.type === 'singleReexport' ||
             importEntry.type === 'barrelReexport'

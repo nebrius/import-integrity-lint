@@ -59,7 +59,12 @@ export const noUnusedExports = createRule({
       ) {
         context.report({
           messageId: 'noUnusedExports',
-          loc: getLocFromRange(context, exportEntry.reportNodeRange),
+          // An `export *` with no name writes no symbol, so it is reported at
+          // its statement
+          loc: getLocFromRange(
+            context,
+            exportEntry.symbolNodeRange ?? exportEntry.statementNodeRange
+          ),
           data: {
             name: exportEntry.exportName || '<unnamed>',
           },

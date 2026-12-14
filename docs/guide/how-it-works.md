@@ -33,7 +33,8 @@ For example, the import statement `import { foo } from './bar'` gets boiled down
   isTypeImport: false,
   moduleSpecifier: './bar',
   statementNodeRange: [0, 27],
-  reportNodeRange: [9, 12]
+  moduleSpecifierNodeRange: [20, 27],
+  symbolNodeRange: [9, 12]
 }
 ```
 

@@ -2,19 +2,48 @@ import type { TSESTree } from '@typescript-eslint/utils';
 
 import type { ParsedPackageSettings } from '../settings/settings.js';
 
+/*
+ * An entry carries up to three ranges, and a rule reports at the one its
+ * problem is about: the statement for a problem with the statement's own form,
+ * the module specifier for a problem with the module it names, and the symbol
+ * for a problem with one name.
+ */
+
 export type BaseESMStatement = {
   /**
-   * The AST node range of the complete ESM statement for this entry
+   * The AST node range of the complete ESM statement for this entry, e.g. all
+   * of:
+   *
+   * ```
+   * import { foo } from './bar'
+   * ```
    */
   statementNodeRange: TSESTree.Node['range'];
+};
 
-  // TODO: convert this to "moduleSpecifierNodeRange", "importNameNodeRange", etc.
+export type BaseModuleSpecifierNodeRange = {
   /**
-   * The AST node range to report an error on, if one exists.
+   * The AST node range of the module specifier as written, quotes and any query
+   * hint included, e.g. `'./bar?raw'` in:
    *
-   * Note: this may not be the node representing the entire ESM statement
+   * ```
+   * import { foo } from './bar?raw'
+   * ```
+   *
+   * For a dynamic import it is the expression passed to `import()`, even when
+   * that isn't a string.
    */
-  reportNodeRange: TSESTree.Node['range'];
+  moduleSpecifierNodeRange: TSESTree.Node['range'];
+};
+
+type BaseSymbolNodeRange = {
+  /**
+   * The AST node range of the names this entry writes, from the first to the
+   * last, e.g. `foo` in `import { foo } from './bar'`, `foo as baz` in
+   * `import { foo as baz } from './bar'`, `foo` in `export const foo = 1`, or
+   * `default` in `export default 1`
+   */
+  symbolNodeRange: TSESTree.Node['range'];
 };
 
 export type BaseModuleSpecifierQuery = {
@@ -36,6 +65,8 @@ export type BaseModuleSpecifierQuery = {
 /* Imports */
 
 export type BaseSingleImport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
+  BaseSymbolNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -86,6 +117,8 @@ export type BaseSingleImport = BaseESMStatement &
   };
 
 export type BaseBarrelImport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
+  BaseSymbolNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -127,6 +160,7 @@ export type BaseBarrelImport = BaseESMStatement &
   };
 
 export type BaseDynamicImport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -151,6 +185,7 @@ export type BaseDynamicImport = BaseESMStatement &
   };
 
 export type BaseSideEffectImport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -173,51 +208,54 @@ export type BaseSideEffectImport = BaseESMStatement &
 
 /* Exports */
 
-export type BaseExport = BaseESMStatement & {
-  /**
-   * A top-level type that can be used at runtime to see what type of ESM
-   * statement this is
-   */
-  type: 'export';
+export type BaseExport = BaseESMStatement &
+  BaseSymbolNodeRange & {
+    /**
+     * A top-level type that can be used at runtime to see what type of ESM
+     * statement this is
+     */
+    type: 'export';
 
-  /**
-   * What we're export, e.g. `foo` in:
-   *
-   * ```
-   * export const foo = 10;
-   * ```
-   */
-  exportName: string; // Default exports are represented by the string "default"
+    /**
+     * What we're export, e.g. `foo` in:
+     *
+     * ```
+     * export const foo = 10;
+     * ```
+     */
+    exportName: string; // Default exports are represented by the string "default"
 
-  /**
-   * Indicates whether or not this rexport is an entry point for the app. For
-   * example, if this is a src/index.ts file specified as an export in
-   * package.json, the we consider this an an entry point export since we'll
-   * never see the import itself
-   */
-  isEntryPoint: boolean;
+    /**
+     * Indicates whether or not this rexport is an entry point for the app. For
+     * example, if this is a src/index.ts file specified as an export in
+     * package.json, the we consider this an an entry point export since we'll
+     * never see the import itself
+     */
+    isEntryPoint: boolean;
 
-  /**
-   * Indicates whether or not this reexport is externally imported. For example,
-   * if we're running a Next.js app and this export is `getServerSideProps` in a
-   * page file, the we consider this an externally imported export since we'll
-   * never see the import itself
-   */
-  isExternallyImported: boolean;
+    /**
+     * Indicates whether or not this reexport is externally imported. For example,
+     * if we're running a Next.js app and this export is `getServerSideProps` in a
+     * page file, the we consider this an externally imported export since we'll
+     * never see the import itself
+     */
+    isExternallyImported: boolean;
 
-  /**
-   * If true, then this is a TypeScript type import, e.g.
-   *
-   * ```
-   * export type Foo = 10;
-   * ```
-   */
-  isTypeExport: boolean;
-};
+    /**
+     * If true, then this is a TypeScript type import, e.g.
+     *
+     * ```
+     * export type Foo = 10;
+     * ```
+     */
+    isTypeExport: boolean;
+  };
 
 /* Reexports */
 
 export type BaseSingleReexport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
+  BaseSymbolNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -284,6 +322,7 @@ export type BaseSingleReexport = BaseESMStatement &
   };
 
 export type BaseBarrelReexport = BaseESMStatement &
+  BaseModuleSpecifierNodeRange &
   BaseModuleSpecifierQuery & {
     /**
      * A top-level type that can be used at runtime to see what type of ESM
@@ -301,15 +340,6 @@ export type BaseBarrelReexport = BaseESMStatement &
      * A query hint such as `?raw` is not part of it (see `moduleSpecifierQuery`).
      */
     moduleSpecifier: string;
-
-    /**
-     * The name of the rollup object, if specified, e.g. `foo` in:
-     *
-     * ```
-     * export * as foo from './bar'
-     * ```
-     */
-    exportName: string | undefined;
 
     /**
      * If true, then this is a TypeScript type reexport, e.g.
@@ -336,7 +366,25 @@ export type BaseBarrelReexport = BaseESMStatement &
      * never see the import itself
      */
     isExternallyImported: boolean;
-  };
+  } & (
+    | (BaseSymbolNodeRange & {
+        /**
+         * The name of the rollup object, e.g. `foo` in:
+         *
+         * ```
+         * export * as foo from './bar'
+         * ```
+         */
+        exportName: string;
+      })
+    | {
+        /**
+         * `export * from './bar'` names no rollup object, so it writes no symbol
+         */
+        exportName: undefined;
+        symbolNodeRange?: undefined;
+      }
+  );
 
 /* File Details */
 

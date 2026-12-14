@@ -785,9 +785,9 @@ it('Gives an exported import the range of its export statement', () => {
     throw new Error('The new file should be a code file');
   }
   expect(
-    fileDetails.exports.map(({ statementNodeRange, reportNodeRange }) => [
+    fileDetails.exports.map(({ statementNodeRange, symbolNodeRange }) => [
       EXPORTED_IMPORTS.slice(...statementNodeRange),
-      EXPORTED_IMPORTS.slice(...reportNodeRange),
+      EXPORTED_IMPORTS.slice(...symbolNodeRange),
     ])
   ).toEqual([
     ['export { d, b as c, ns };', 'd'],
@@ -811,31 +811,139 @@ export * from './m';
 export * as m from './m';
 `;
 
-// A report covers the names an entry writes, so a message that names either
-// side of an `as` points at it. An entry that writes no name gets its
-// statement.
+// A symbol range covers the names an entry writes, so a message that names
+// either side of an `as` points at it. An `export *` with no name writes none.
 it('Gives each import and export the range of the names it writes', () => {
   const info = parseNewFile(NAMED_ENTRIES);
   const fileDetails = info.files.get(NEW_FILE_PATH);
   if (fileDetails?.fileType !== 'code') {
     throw new Error('The new file should be a code file');
   }
-  const reportTexts = (entries: { reportNodeRange: [number, number] }[]) =>
-    entries.map(({ reportNodeRange }) =>
-      NAMED_ENTRIES.slice(...reportNodeRange)
+  const symbolTexts = (
+    entries: { symbolNodeRange?: [number, number] | undefined }[]
+  ) =>
+    entries.map(
+      ({ symbolNodeRange }) =>
+        symbolNodeRange && NAMED_ENTRIES.slice(...symbolNodeRange)
     );
   expect({
-    singleImports: reportTexts(fileDetails.singleImports),
-    barrelImports: reportTexts(fileDetails.barrelImports),
-    exports: reportTexts(fileDetails.exports),
-    singleReexports: reportTexts(fileDetails.singleReexports),
-    barrelReexports: reportTexts(fileDetails.barrelReexports),
+    singleImports: symbolTexts(fileDetails.singleImports),
+    barrelImports: symbolTexts(fileDetails.barrelImports),
+    exports: symbolTexts(fileDetails.exports),
+    singleReexports: symbolTexts(fileDetails.singleReexports),
+    barrelReexports: symbolTexts(fileDetails.barrelReexports),
   }).toEqual({
     singleImports: ['d', 'a', 'b as c', "'x y' as s"],
     barrelImports: ['ns'],
     exports: ['e', 'f', 'g', 'T', 'h as i', 'default class K'],
     singleReexports: ['j', 'k as l'],
-    barrelReexports: ["export * from './m';", 'm'],
+    barrelReexports: [undefined, 'm'],
+  });
+});
+
+const EVERY_KIND = `import d, { a as b } from './m?raw';
+import * as ns from './m';
+import './side';
+const x = await import('./dyn');
+const y = await import(name);
+export { e, f as g } from './r';
+export * from './s';
+export * as t from './s';
+export * as '' from './s';
+export const k = 1;
+`;
+
+// Each kind of entry carries the ranges it has something to point at: every
+// one its statement, every one that names a module its specifier as written,
+// and every one that writes a name its symbol
+it('Gives each kind of entry its statement, module specifier and symbol ranges', () => {
+  const info = parseNewFile(EVERY_KIND);
+  const fileDetails = info.files.get(NEW_FILE_PATH);
+  if (fileDetails?.fileType !== 'code') {
+    throw new Error('The new file should be a code file');
+  }
+  const rangeTexts = (
+    entries: {
+      statementNodeRange: [number, number];
+      moduleSpecifierNodeRange?: [number, number];
+      symbolNodeRange?: [number, number] | undefined;
+    }[]
+  ) =>
+    entries.map((entry) => ({
+      statement: EVERY_KIND.slice(...entry.statementNodeRange),
+      moduleSpecifier:
+        entry.moduleSpecifierNodeRange &&
+        EVERY_KIND.slice(...entry.moduleSpecifierNodeRange),
+      symbol:
+        entry.symbolNodeRange && EVERY_KIND.slice(...entry.symbolNodeRange),
+    }));
+  const IMPORT = "import d, { a as b } from './m?raw';";
+  const REEXPORT = "export { e, f as g } from './r';";
+  expect({
+    singleImports: rangeTexts(fileDetails.singleImports),
+    barrelImports: rangeTexts(fileDetails.barrelImports),
+    sideEffectImports: rangeTexts(fileDetails.sideEffectImports),
+    dynamicImports: rangeTexts(fileDetails.dynamicImports),
+    singleReexports: rangeTexts(fileDetails.singleReexports),
+    barrelReexports: rangeTexts(fileDetails.barrelReexports),
+    exports: rangeTexts(fileDetails.exports),
+  }).toEqual({
+    singleImports: [
+      { statement: IMPORT, moduleSpecifier: "'./m?raw'", symbol: 'd' },
+      { statement: IMPORT, moduleSpecifier: "'./m?raw'", symbol: 'a as b' },
+    ],
+    barrelImports: [
+      {
+        statement: "import * as ns from './m';",
+        moduleSpecifier: "'./m'",
+        symbol: 'ns',
+      },
+    ],
+    sideEffectImports: [
+      {
+        statement: "import './side';",
+        moduleSpecifier: "'./side'",
+        symbol: undefined,
+      },
+    ],
+    // A specifier that isn't a string still has a range, of its expression
+    dynamicImports: [
+      {
+        statement: "import('./dyn')",
+        moduleSpecifier: "'./dyn'",
+        symbol: undefined,
+      },
+      { statement: 'import(name)', moduleSpecifier: 'name', symbol: undefined },
+    ],
+    singleReexports: [
+      { statement: REEXPORT, moduleSpecifier: "'./r'", symbol: 'e' },
+      { statement: REEXPORT, moduleSpecifier: "'./r'", symbol: 'f as g' },
+    ],
+    barrelReexports: [
+      {
+        statement: "export * from './s';",
+        moduleSpecifier: "'./s'",
+        symbol: undefined,
+      },
+      {
+        statement: "export * as t from './s';",
+        moduleSpecifier: "'./s'",
+        symbol: 't',
+      },
+      // An empty string is a name, and is written
+      {
+        statement: "export * as '' from './s';",
+        moduleSpecifier: "'./s'",
+        symbol: "''",
+      },
+    ],
+    exports: [
+      {
+        statement: 'export const k = 1;',
+        moduleSpecifier: undefined,
+        symbol: 'k',
+      },
+    ],
   });
 });
 
@@ -850,8 +958,8 @@ it.each(['export default function () {}\n', 'export default [1];\n'])(
       throw new Error('The new file should be a code file');
     }
     expect(
-      fileDetails.exports.map(({ reportNodeRange }) =>
-        source.slice(...reportNodeRange)
+      fileDetails.exports.map(({ symbolNodeRange }) =>
+        source.slice(...symbolNodeRange)
       )
     ).toEqual(['default']);
   }

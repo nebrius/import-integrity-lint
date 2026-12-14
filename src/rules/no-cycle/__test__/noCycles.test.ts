@@ -86,6 +86,19 @@ export const a = 10;
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  c,\n} from './c';\n\nexport const a = 10;\n\nconsole.log(c);\n`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noCycles', line: 3, column: 8, endColumn: 13 }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: SIMPLE_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `import { c } from './c';
 

@@ -1,12 +1,12 @@
 import { dirname, relative, resolve } from 'node:path';
 
-import type { TSESTree } from '@typescript-eslint/utils';
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
 import { resolveModuleSpecifier } from '../../module/computeResolvedInfo.js';
-import type { BaseESMStatement } from '../../types/base.js';
+import type { BaseModuleSpecifierNodeRange } from '../../types/base.js';
 import { getAliasTarget } from '../../util/alias.js';
+import { getTextForRange } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import {
   convertToUnixishPath,
@@ -14,10 +14,6 @@ import {
   toDotRelativePath,
 } from '../../util/files.js';
 import { createRule, getESMInfo, getLocFromRange } from '../util.js';
-
-type ImportDeclaration = TSESTree.ImportDeclaration | TSESTree.ImportExpression;
-type ReexportDeclaration =
-  TSESTree.ExportNamedDeclarationWithSource | TSESTree.ExportAllDeclaration;
 
 const MODE_DEFAULT = 'relative-if-local';
 const MIN_SHARED_PATH_DEPTH_DEFAULT = 1;
@@ -226,33 +222,27 @@ export const preferAliasImports = createRule<
     }
 
     function reportRewrite(
-      { reportNodeRange, statementNodeRange }: BaseESMStatement,
+      { moduleSpecifierNodeRange }: BaseModuleSpecifierNodeRange,
       messageId: 'preferAlias' | 'preferRelative',
       moduleSpecifier: string,
       newSpecifier: string
     ) {
       context.report({
         messageId,
-        loc: getLocFromRange(context, reportNodeRange),
+        loc: getLocFromRange(context, moduleSpecifierNodeRange),
         data:
           messageId === 'preferAlias'
             ? { alias: newSpecifier, relative: moduleSpecifier }
             : { relative: newSpecifier, alias: moduleSpecifier },
         fix(fixer) {
-          const sourceNode = context.sourceCode.getNodeByRangeIndex(
-            statementNodeRange[0]
-          ) as ImportDeclaration | ReexportDeclaration;
-          /* istanbul ignore if */
-          if (!('raw' in sourceNode.source)) {
-            exitWithInternalError(
-              `Property "raw" is missing in sourceNode.source`
-            );
-          }
-          // The specifier is recorded without a query hint such as `?raw`, so
-          // replacing it in the source text leaves the hint as written
-          return fixer.replaceText(
-            sourceNode.source,
-            sourceNode.source.raw.replace(moduleSpecifier, newSpecifier)
+          // The specifier is recorded without its quotes or a query hint such
+          // as `?raw`, so replacing it within the text as written keeps both
+          return fixer.replaceTextRange(
+            moduleSpecifierNodeRange,
+            getTextForRange(
+              context.sourceCode.text,
+              moduleSpecifierNodeRange
+            ).replace(moduleSpecifier, newSpecifier)
           );
         },
       });

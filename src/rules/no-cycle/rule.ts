@@ -384,7 +384,7 @@ export const noCycle = createRule<Options, MessageIds>({
       const cycle = findCyclePath(context.filename, target, packageInfo, scc);
       context.report({
         messageId: 'noCycles',
-        loc: getLocFromRange(context, importEntry.statementNodeRange),
+        loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
         data: {
           cyclePath: renderCyclePath(packageInfo.packageRootDir, cycle),
         },

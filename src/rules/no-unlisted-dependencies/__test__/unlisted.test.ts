@@ -189,6 +189,16 @@ import 'virtual:pwa-register';`,
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  unknown,\n} from 'unknown';`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'unlistedDependency', line: 3, column: 8, endColumn: 17 },
+      ],
+      settings: SETTINGS,
+    },
     {
       code: `import { unknown } from 'unknown'`,
       filename: FILE_A,

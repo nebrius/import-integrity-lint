@@ -113,11 +113,11 @@ ruleTester.run('no-empty-entry-points', noEmptyEntryPoints, {
   ],
 
   invalid: [
-    // Entry point file with no exports
+    // Entry point file with no exports, reported at the whole file
     {
       code: ``,
       filename: FILE_EMPTY,
-      errors: [{ messageId: 'noEmptyEntryPoints' }],
+      errors: [{ messageId: 'noEmptyEntryPoints', line: 1, column: 1 }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

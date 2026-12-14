@@ -326,6 +326,62 @@ export type * as e1star from '../e/e1';`,
     },
   ],
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import type {\n  Legacy,\n} from './legacy.js';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'restrictedImport',
+          data: { message: `${FILE_A} is not allowed to import ./legacy.js` },
+          line: 3,
+          column: 8,
+          endColumn: 21,
+        },
+      ],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'first-party',
+              filepath: './legacy.js',
+              allowed: ['./c.ts'],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      code: `import {\n  fs,\n} from 'node:fs';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'restrictedImport',
+          data: { message: `${FILE_A} is denied from importing node:fs` },
+          line: 3,
+          column: 8,
+          endColumn: 17,
+        },
+      ],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'third-party',
+              moduleSpecifier: 'node:fs',
+              denied: [{ regex: 'a\\.ts$' }],
+            },
+          ],
+        },
+      ],
+    },
     // A type import of a JavaScript module reads its declaration, but still
     // names the module, so a restriction on the module applies to it
     {

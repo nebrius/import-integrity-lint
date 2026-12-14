@@ -36,10 +36,13 @@ import bDefault from './b';`,
   ],
 
   invalid: [
+    // Reported at the name
     {
       code: `import Options from './pair.js';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noNamedAsDefault' }],
+      errors: [
+        { messageId: 'noNamedAsDefault', line: 1, column: 8, endColumn: 15 },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

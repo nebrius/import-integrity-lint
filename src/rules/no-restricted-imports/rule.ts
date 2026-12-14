@@ -337,7 +337,10 @@ export const noRestrictedImports = createRule<
           }
           if (!isAllowed) {
             context.report({
-              loc: getLocFromRange(context, importEntry.statementNodeRange),
+              loc: getLocFromRange(
+                context,
+                importEntry.moduleSpecifierNodeRange
+              ),
               messageId: 'restrictedImport',
               data: {
                 message:
@@ -365,7 +368,10 @@ export const noRestrictedImports = createRule<
           }
           if (isDenied) {
             context.report({
-              loc: getLocFromRange(context, importEntry.statementNodeRange),
+              loc: getLocFromRange(
+                context,
+                importEntry.moduleSpecifierNodeRange
+              ),
               messageId: 'restrictedImport',
               data: {
                 message:

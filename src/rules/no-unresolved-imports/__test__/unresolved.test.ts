@@ -193,10 +193,18 @@ export * from 'unknown';`,
   ],
 
   invalid: [
+    // Reported at the name with no export behind it
     {
       code: `import { unknown } from './b'`,
       filename: FILE_A,
-      errors: [{ messageId: 'noUnresolvedImports' }],
+      errors: [
+        {
+          messageId: 'noUnresolvedImports',
+          line: 1,
+          column: 10,
+          endColumn: 17,
+        },
+      ],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,
@@ -234,6 +242,26 @@ export * from 'unknown';`,
       code: `import { x } from ''`,
       filename: FILE_A,
       errors: [{ messageId: 'emptyModuleSpecifier' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  x,\n} from '';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'emptyModuleSpecifier',
+          line: 3,
+          column: 8,
+          endColumn: 10,
+        },
+      ],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,

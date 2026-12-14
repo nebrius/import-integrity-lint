@@ -95,11 +95,19 @@ ruleTester.run('no-unnamed-entry-point-exports', noUnnamedEntryPointExports, {
   ],
 
   invalid: [
-    // Bare barrel reexport in an entry point file (entryPointFiles)
+    // Bare barrel reexport in an entry point file (entryPointFiles), reported
+    // at the statement
     {
       code: `export * from './internal';`,
       filename: FILE_INDEX,
-      errors: [{ messageId: 'noUnnamedEntryPointExports' }],
+      errors: [
+        {
+          messageId: 'noUnnamedEntryPointExports',
+          line: 1,
+          column: 1,
+          endColumn: 28,
+        },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

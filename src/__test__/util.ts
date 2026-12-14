@@ -35,6 +35,10 @@ import type {
   ResolvedSingleReexport,
 } from '../types/resolved.js';
 
+// The positions an entry carries, which expectations leave out
+type RangeKey =
+  'statementNodeRange' | 'moduleSpecifierNodeRange' | 'symbolNodeRange';
+
 // Omit applied to each member of a union on its own. A plain Omit keeps only
 // the keys that every member shares, so it would drop a field that only one
 // variant of `resolvedModuleType` has, such as `builtinProvider`
@@ -65,39 +69,13 @@ type StrippedFileDetails<
       | 'barrelReexports'
       | 'lastUpdatedAt'
     > & {
-      singleImports: Array<
-        DistributiveOmit<SingleImport, 'statementNodeRange' | 'reportNodeRange'>
-      >;
-      barrelImports: Array<
-        DistributiveOmit<BarrelImport, 'statementNodeRange' | 'reportNodeRange'>
-      >;
-      dynamicImports: Array<
-        DistributiveOmit<
-          DynamicImport,
-          'statementNodeRange' | 'reportNodeRange'
-        >
-      >;
-      sideEffectImports: Array<
-        DistributiveOmit<
-          SideEffectImport,
-          'statementNodeRange' | 'reportNodeRange'
-        >
-      >;
-      exports: Array<
-        DistributiveOmit<Export, 'statementNodeRange' | 'reportNodeRange'>
-      >;
-      singleReexports: Array<
-        DistributiveOmit<
-          SingleReexport,
-          'statementNodeRange' | 'reportNodeRange'
-        >
-      >;
-      barrelReexports: Array<
-        DistributiveOmit<
-          BarrelReexport,
-          'statementNodeRange' | 'reportNodeRange'
-        >
-      >;
+      singleImports: Array<DistributiveOmit<SingleImport, RangeKey>>;
+      barrelImports: Array<DistributiveOmit<BarrelImport, RangeKey>>;
+      dynamicImports: Array<DistributiveOmit<DynamicImport, RangeKey>>;
+      sideEffectImports: Array<DistributiveOmit<SideEffectImport, RangeKey>>;
+      exports: Array<DistributiveOmit<Export, RangeKey>>;
+      singleReexports: Array<DistributiveOmit<SingleReexport, RangeKey>>;
+      barrelReexports: Array<DistributiveOmit<BarrelReexport, RangeKey>>;
     });
 
 // Only base info has `unparseable` files. The later phases see them as `other`
@@ -136,8 +114,7 @@ export type StrippedResolvedFileDetails = StrippedFileDetails<
 // always agree on what an origin contains.
 type StrippedOrigin<T> = DistributiveOmit<
   T,
-  | 'statementNodeRange'
-  | 'reportNodeRange'
+  | RangeKey
   | 'rootExportEntry'
   | 'importedBy'
   | 'barrelImportedBy'
@@ -153,19 +130,11 @@ type StrippedAnyOrigin =
 
 type StrippedAnalyzedExport = DistributiveOmit<
   AnalyzedExport,
-  | 'statementNodeRange'
-  | 'reportNodeRange'
-  | 'importedBy'
-  | 'barrelImportedBy'
-  | 'externallyImportedBy'
+  RangeKey | 'importedBy' | 'barrelImportedBy' | 'externallyImportedBy'
 >;
 type StrippedAnalyzedBarrelReexport = DistributiveOmit<
   AnalyzedBarrelReexport,
-  | 'statementNodeRange'
-  | 'reportNodeRange'
-  | 'importedBy'
-  | 'barrelImportedBy'
-  | 'externallyImportedBy'
+  RangeKey | 'importedBy' | 'barrelImportedBy' | 'externallyImportedBy'
 >;
 
 // importedBy origins are always single imports or entry-point single reexports

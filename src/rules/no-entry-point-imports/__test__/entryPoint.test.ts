@@ -93,10 +93,34 @@ ruleTester.run('no-entry-point-imports', noEntryPointImports, {
       errors: [{ messageId: 'noEntryPointImports' as const }],
       settings: API_ENTRY_POINT_SETTINGS,
     })),
+    // Reported at the name that comes from the entry point
     {
       code: FILE_B_CONTENTS,
       filename: FILE_B,
-      errors: [{ messageId: 'noEntryPointImports' }],
+      errors: [
+        {
+          messageId: 'noEntryPointImports',
+          line: 1,
+          column: 10,
+          endColumn: 11,
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+          entryPointFiles: { '.': `./${FILE_A_ENTRY_POINT}` },
+        },
+      },
+    },
+    // A namespace import takes the whole module, so it is reported at the
+    // module specifier, on the line it is on
+    {
+      code: `import * as a from\n  './a';\n\nconsole.log(a);\n`,
+      filename: FILE_B,
+      errors: [
+        { messageId: 'noEntryPointImports', line: 2, column: 3, endColumn: 8 },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

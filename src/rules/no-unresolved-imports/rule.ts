@@ -68,7 +68,7 @@ export const noUnresolvedImports = createRule({
       }
       context.report({
         messageId: 'emptyModuleSpecifier',
-        loc: getLocFromRange(context, entry.statementNodeRange),
+        loc: getLocFromRange(context, entry.moduleSpecifierNodeRange),
       });
       return true;
     }
@@ -95,7 +95,7 @@ export const noUnresolvedImports = createRule({
         importEntry.rootModuleType === undefined
       ) {
         context.report({
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          loc: getLocFromRange(context, importEntry.symbolNodeRange),
           messageId: 'noUnresolvedImports',
           data: {
             name: importEntry.importName,
@@ -122,7 +122,7 @@ export const noUnresolvedImports = createRule({
         (reexportEntry.isEntryPoint || reexportEntry.isExternallyImported)
       ) {
         context.report({
-          loc: getLocFromRange(context, reexportEntry.reportNodeRange),
+          loc: getLocFromRange(context, reexportEntry.symbolNodeRange),
           messageId: 'noUnresolvedImports',
           data: {
             name: reexportEntry.exportName,

@@ -85,6 +85,21 @@ import fs from 'node:fs';`,
   ],
 
   invalid: [
+    // Reported at the module specifier, so a statement that spans lines is
+    // reported on the specifier's line
+    {
+      code: `import {\n  readFileSync,\n} from 'node:fs';`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'noBuiltinModules', line: 3, column: 8, endColumn: 17 },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // Other runtimes' and bundlers' modules are builtins too
     {
       code: `import { $ } from 'bun';

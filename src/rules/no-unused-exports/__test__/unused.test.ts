@@ -193,7 +193,10 @@ export function a1(arg: number | string): void {
     export default 10;
     `,
       filename: FILE_A,
-      errors: [{ messageId: 'noUnusedExports' }],
+      // Reported at the name, which for an unnamed default is `default`
+      errors: [
+        { messageId: 'noUnusedExports', line: 4, column: 12, endColumn: 19 },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -206,7 +209,17 @@ export function a1(arg: number | string): void {
     {
       code: readFileSync(FILE_Q, 'utf8'),
       filename: FILE_Q,
-      errors: [{ messageId: 'noUnusedExports', data: { name: '<unnamed>' } }],
+      // An `export *` with no name writes none, so it is reported at its
+      // statement
+      errors: [
+        {
+          messageId: 'noUnusedExports',
+          data: { name: '<unnamed>' },
+          line: 2,
+          column: 1,
+          endColumn: 21,
+        },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

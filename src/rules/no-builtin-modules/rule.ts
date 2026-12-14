@@ -61,7 +61,7 @@ export const noBuiltinModules = createRule<[Options], 'noBuiltinModules'>({
         !allowedProviders.includes(importEntry.builtinProvider)
       ) {
         context.report({
-          loc: getLocFromRange(context, importEntry.statementNodeRange),
+          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
           messageId: 'noBuiltinModules',
           data: {
             specifier: importEntry.moduleSpecifier,

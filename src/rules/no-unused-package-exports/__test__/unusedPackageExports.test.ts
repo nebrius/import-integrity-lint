@@ -235,13 +235,20 @@ export const alsoScratch = 2;
 
   invalid: [
     // --- Direct exports ---
-    // Single unused export; also verifies `{{ name }}` interpolation.
+    // Single unused export; also verifies `{{ name }}` interpolation, and
+    // that it is reported at the name.
     {
       code: `export const Unused = 1;
 `,
       filename: FILE_ONE_ENTRY,
       errors: [
-        { messageId: 'noUnusedPackageExports', data: { name: 'Unused' } },
+        {
+          messageId: 'noUnusedPackageExports',
+          data: { name: 'Unused' },
+          line: 1,
+          column: 14,
+          endColumn: 20,
+        },
       ],
       settings: MONOREPO_SETTINGS,
     },

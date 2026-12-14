@@ -39,7 +39,7 @@ export const noExternalBarrelReexports = createRule({
         reexportEntry.resolvedModuleType === 'thirdParty'
       ) {
         context.report({
-          loc: getLocFromRange(context, reexportEntry.reportNodeRange),
+          loc: getLocFromRange(context, reexportEntry.moduleSpecifierNodeRange),
           messageId: 'noExternalBarrelReexports',
         });
       }

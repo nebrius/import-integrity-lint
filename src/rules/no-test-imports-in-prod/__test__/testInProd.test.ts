@@ -133,6 +133,21 @@ export type { ns2 } from './renamed';
     },
   ],
   invalid: [
+    // A test file is reported at the module specifier, so a statement that
+    // spans lines is reported on the specifier's line
+    {
+      code: `import {\n  bTest,\n} from './__test__/b';\n\nconsole.log(bTest);\n`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'noTestImports', line: 3, column: 8, endColumn: 22 },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `import { bTest } from './__test__/b';
 
@@ -156,7 +171,10 @@ console.log(bTest);
 console.log(_testOnlyHelper);
 `,
       filename: FILE_A,
-      errors: [{ messageId: 'noTestImports' }],
+      // Reported at the name
+      errors: [
+        { messageId: 'noTestImports', line: 1, column: 10, endColumn: 25 },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -231,7 +249,17 @@ console.log(h);
 console.log(load);
 `,
       filename: FILE_A,
-      errors: [{ messageId: 'noTestOnlyReach', data: { name: '_testOnlyH' } }],
+      // Reported at the module specifier, since `import()` takes the whole
+      // module
+      errors: [
+        {
+          messageId: 'noTestOnlyReach',
+          data: { name: '_testOnlyH' },
+          line: 2,
+          column: 17,
+          endColumn: 22,
+        },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,
@@ -263,7 +291,16 @@ console.log(ns);
 console.log(ns2);
 `,
       filename: FILE_A,
-      errors: [{ messageId: 'noTestOnlyReach', data: { name: '_testOnlyH' } }],
+      // Reported at the name it reaches through
+      errors: [
+        {
+          messageId: 'noTestOnlyReach',
+          data: { name: '_testOnlyH' },
+          line: 1,
+          column: 10,
+          endColumn: 13,
+        },
+      ],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

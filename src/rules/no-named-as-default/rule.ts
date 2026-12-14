@@ -70,7 +70,7 @@ export const noNamedAsDefault = createRule({
         hasNamedExport(packageInfo, importEntry, importEntry.importAlias)
       ) {
         context.report({
-          loc: getLocFromRange(context, importEntry.reportNodeRange),
+          loc: getLocFromRange(context, importEntry.symbolNodeRange),
           messageId: 'noNamedAsDefault',
         });
       }
@@ -83,7 +83,7 @@ export const noNamedAsDefault = createRule({
         hasNamedExport(packageInfo, reexportEntry, reexportEntry.exportName)
       ) {
         context.report({
-          loc: getLocFromRange(context, reexportEntry.reportNodeRange),
+          loc: getLocFromRange(context, reexportEntry.symbolNodeRange),
           messageId: 'noNamedAsDefault',
         });
       }
