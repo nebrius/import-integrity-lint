@@ -18,6 +18,7 @@ import ignore from 'ignore';
 import type { IgnorePattern } from '../settings/settings.js';
 import { findModuleFile } from './code.js';
 import { exitWithError, exitWithInternalError } from './error.js';
+import { createGitignoreMatcher } from './gitignore.js';
 import { debug, warn } from './logging.js';
 
 type PotentialFile = {
@@ -366,6 +367,10 @@ type IgnoreData = {
   cache: Map<string, boolean>;
   ignores: IgnoreEntry[];
   overrides: IgnoreEntry[];
+  // The folder the .gitignore files were read up to, which the paths given to
+  // isGitignored are relative to
+  gitignoreRootDir: string;
+  isGitignored: (path: string) => boolean;
 };
 
 // Map from packageRootDir to ignore data
@@ -390,20 +395,26 @@ export function isFileIgnored(packageRootDir: string, filePath: string) {
     }
   }
 
-  // Check ignore patterns
+  // Check ignore patterns, which apply whatever a .gitignore says
   for (const { dir, ig } of data.ignores) {
-    // Ignore file paths are relative to the directory the ignore file is in,
-    // and needs files passed in to check to also be relative to that same
-    // directory, so we get the relative path to the ignore file directory.
-    // Files outside of that directory must be skipped, since `ignore` throws
-    // on paths that start with `../`
+    // Patterns are relative to the directory they belong to, so the file is
+    // tested relative to it. Files outside of that directory must be skipped,
+    // since `ignore` throws on paths that start with `../`
     if (isPathWithinDir(dir, filePath) && ig.ignores(relative(dir, filePath))) {
       data.cache.set(filePath, true);
       return true;
     }
   }
-  data.cache.set(filePath, false);
-  return false;
+
+  // Then the .gitignore files, which hold nothing for a file outside the
+  // folder they were read up to
+  const isIgnored =
+    isPathWithinDir(data.gitignoreRootDir, filePath) &&
+    data.isGitignored(
+      convertToUnixishPath(relative(data.gitignoreRootDir, filePath))
+    );
+  data.cache.set(filePath, isIgnored);
+  return isIgnored;
 }
 
 export function _testOnlyResetFiles() {
@@ -622,31 +633,35 @@ function initializeIgnores(
     }
     currentDir = nextDir;
   }
+  const gitignoreRootDir = currentDir;
 
-  // Normalize and read in all ignore file contents. The walk-up and the
-  // traversal both find packageRootDir's own .gitignore, so deduplicate
-  const ignoreFiles = Array.from(
-    new Set([...extraIgnoreFiles, ...nestedGitignoreFiles])
-  ).map((filePath) => ({
-    filePath,
-    contents: readFileSync(filePath, 'utf-8'),
-  }));
+  // Read in every .gitignore, keyed by its folder relative to where the walk
+  // stopped, in the form patterns use. The walk-up and the traversal both find
+  // packageRootDir's own .gitignore, so deduplicate
+  const gitignores = new Map<string, string>();
+  for (const filePath of new Set([
+    ...extraIgnoreFiles,
+    ...nestedGitignoreFiles,
+  ])) {
+    gitignores.set(
+      splitPathIntoSegments(relative(gitignoreRootDir, dirname(filePath))).join(
+        '/'
+      ),
+      readFileSync(filePath, 'utf-8')
+    );
+  }
 
   ignoreData.set(packageRootDir, {
-    ignores: [
-      ...ignorePatterns.map((i) => ({
-        dir: i.dir,
-        ig: ignore().add(i.contents),
-      })),
-      ...ignoreFiles.map((i) => ({
-        dir: dirname(i.filePath),
-        ig: ignore().add(i.contents),
-      })),
-    ],
+    ignores: ignorePatterns.map((i) => ({
+      dir: i.dir,
+      ig: ignore().add(i.contents),
+    })),
     overrides: ignoreOverridePatterns.map((i) => ({
       dir: i.dir,
       ig: ignore().add(i.contents),
     })),
+    gitignoreRootDir,
+    isGitignored: createGitignoreMatcher(gitignores),
     cache: new Map<string, boolean>(),
   });
 }

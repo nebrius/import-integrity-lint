@@ -1,6 +1,8 @@
-import { join, resolve, sep } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 
-import { beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   _testOnlyResetFiles,
@@ -10,6 +12,7 @@ import {
   getMonorepoPackages,
   getRelativePathFromRoot,
   isDefaultIgnoredPath,
+  isFileIgnored,
   isListedDependency,
   splitPathIntoSegments,
   toAbsoluteAliasTarget,
@@ -163,17 +166,73 @@ it('Applies .gitignore files nested inside the package tree', async () => {
   expect(filePaths).toContain(join(TEST_PACKAGE_DIR, 'src/a.ts'));
 });
 
-it("Doesn't apply a nested .gitignore to sibling directories that share its name prefix", async () => {
-  // prefixSiblings/foo/.gitignore ignores *.ts. The path of
-  // prefixSiblings/foo-bar/kept.ts starts with the string
-  // `prefixSiblings/foo`, but kept.ts is not inside foo/, so foo's .gitignore
-  // must not be applied to it (and doing so used to throw a RangeError from
-  // the ignore library, since the relative path starts with `../`)
-  const packageRootDir = join(TEST_PACKAGE_DIR, 'prefixSiblings');
-  const files = await getFiles(packageRootDir, [], [], []);
-  const filePaths = files.files.map(({ filePath }) => filePath);
-  expect(filePaths).toContain(join(packageRootDir, 'foo-bar/kept.ts'));
-  expect(filePaths).not.toContain(join(packageRootDir, 'foo/ignored.ts'));
+// The tree is built in a temporary directory, where a file that a .gitignore
+// ignores exists on every checkout, since nothing has to be committed
+describe('.gitignore files in a tree', () => {
+  let rootDir: string;
+  beforeAll(() => {
+    rootDir = mkdtempSync(join(tmpdir(), 'import-integrity-test-'));
+    mkdirSync(join(rootDir, '.git'));
+    const files: Record<string, string> = {
+      '.gitignore': '*.gen.ts\n',
+      'a.gen.ts': '',
+      'kept/.gitignore': '!*.gen.ts\n',
+      'kept/b.gen.ts': '',
+      'foo/.gitignore': '*.ts\n',
+      'foo/ignored.ts': '',
+      'foo-bar/kept.ts': '',
+    };
+    for (const [path, contents] of Object.entries(files)) {
+      mkdirSync(dirname(join(rootDir, path)), { recursive: true });
+      writeFileSync(join(rootDir, path), contents);
+    }
+  });
+  afterAll(() => {
+    rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  async function getFilePaths(
+    ignorePatterns: string[] = [],
+    ignoreOverridePatterns: string[] = []
+  ) {
+    const toPatterns = (patterns: string[]) =>
+      patterns.map((contents) => ({ dir: rootDir, contents }));
+    const { files } = await getFiles(
+      rootDir,
+      toPatterns(ignorePatterns),
+      toPatterns(ignoreOverridePatterns),
+      []
+    );
+    return files.map(({ filePath }) => filePath);
+  }
+
+  it('Lets a nested .gitignore bring back a file that one above ignores', async () => {
+    const filePaths = await getFilePaths();
+    expect(filePaths).toContain(join(rootDir, 'kept/b.gen.ts'));
+    expect(filePaths).not.toContain(join(rootDir, 'a.gen.ts'));
+  });
+
+  it('Applies ignorePatterns over a nested .gitignore, and ignoreOverridePatterns over both', async () => {
+    const filePaths = await getFilePaths(['kept/b.gen.ts'], ['a.gen.ts']);
+    expect(filePaths).not.toContain(join(rootDir, 'kept/b.gen.ts'));
+    expect(filePaths).toContain(join(rootDir, 'a.gen.ts'));
+  });
+
+  it('Answers for a file outside the folder the .gitignore files were read up to', async () => {
+    // The ignore package throws on a path that starts with `../`
+    await getFilePaths();
+    expect(
+      isFileIgnored(rootDir, join(dirname(rootDir), 'outside.gen.ts'))
+    ).toBe(false);
+  });
+
+  it("Doesn't apply a nested .gitignore to a sibling directory that shares its name prefix", async () => {
+    // foo/.gitignore ignores *.ts. The path of foo-bar/kept.ts starts with the
+    // string `foo`, but kept.ts is not inside foo/
+    const filePaths = await getFilePaths();
+    expect(filePaths).toContain(join(rootDir, 'foo-bar/kept.ts'));
+    expect(filePaths).not.toContain(join(rootDir, 'foo/ignored.ts'));
+  });
 });
 
 it('Ignores default directories and dot directories', () => {

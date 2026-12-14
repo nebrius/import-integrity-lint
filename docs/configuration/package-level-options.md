@@ -130,7 +130,7 @@ Default: `[]`
 
 A list of ignore patterns, using the format used by `.gitignore` files. Files that match these patterns are excluded from analysis.
 
-By default, Import Integrity includes the contents of all `.gitignore` files that apply to each file, taking into account nesting, between the file in question and the closest parent folder that contains a `.git` folder. In other words, if you have a fully fleshed out `.gitignore` setup, you can ignore this setting.
+By default, Import Integrity applies every `.gitignore` file between a file and the closest parent folder that contains a `.git` folder. As in git, a pattern in a deeper `.gitignore` overrides one above it, so a `!` pattern in a nested `.gitignore` brings back a file that one above ignores, and nothing inside a folder that stays ignored can be brought back. A file that matches `ignorePatterns` is ignored whatever a `.gitignore` says. In other words, if you have a fully fleshed out `.gitignore` setup, you can ignore this setting.
 
 Example:
 
