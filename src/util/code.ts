@@ -26,17 +26,32 @@ export function isDeclarationFile(filePath: string) {
   );
 }
 
-// What a name written with a JavaScript extension can refer to, in the order
-// they are tried. `./foo.js` usually names the output of `foo.ts`, so the
-// TypeScript source comes first, ahead of the written file itself. A name only
-// ever reaches files of its own module format: `.js` and `.jsx` follow the
+// What a name written with a code or declaration extension can refer to, in
+// the order they are tried. `./foo.js` usually names the output of `foo.ts`, so
+// the TypeScript source comes first, ahead of the written file itself. A name
+// only ever reaches files of its own module format: `.js` and `.jsx` follow the
 // package's `type`, `.mjs` is always ESM, and `.cjs` always CommonJS. The
 // declaration comes last and only stands in when no implementation exists.
+//
+// As in tsc, a TypeScript extension has the same candidates as its JavaScript
+// counterpart, and so does a declaration extension, which names the module it
+// describes: `./foo.ts` and `./foo.d.ts` reach `foo.ts` as `./foo.js` does.
+const JS_CANDIDATES = ['.ts', '.tsx', '.js', '.jsx', '.d.ts'];
+const JSX_CANDIDATES = ['.tsx', '.ts', '.jsx', '.js', '.d.ts'];
+const MJS_CANDIDATES = ['.mts', '.mjs', '.d.mts'];
+const CJS_CANDIDATES = ['.cts', '.cjs', '.d.cts'];
 const SUBSTITUTE_EXTENSIONS: Partial<Record<string, string[]>> = {
-  '.js': ['.ts', '.tsx', '.js', '.jsx', '.d.ts'],
-  '.jsx': ['.tsx', '.ts', '.jsx', '.js', '.d.ts'],
-  '.mjs': ['.mts', '.mjs', '.d.mts'],
-  '.cjs': ['.cts', '.cjs', '.d.cts'],
+  '.js': JS_CANDIDATES,
+  '.ts': JS_CANDIDATES,
+  '.d.ts': JS_CANDIDATES,
+  '.jsx': JSX_CANDIDATES,
+  '.tsx': JSX_CANDIDATES,
+  '.mjs': MJS_CANDIDATES,
+  '.mts': MJS_CANDIDATES,
+  '.d.mts': MJS_CANDIDATES,
+  '.cjs': CJS_CANDIDATES,
+  '.cts': CJS_CANDIDATES,
+  '.d.cts': CJS_CANDIDATES,
 };
 
 // What a name with no extension can refer to, in the order they are tried:
@@ -63,12 +78,17 @@ const IMPLICIT_EXTENSIONS = [
 ];
 
 /**
- * The filenames a name written with a JavaScript extension can refer to, in
- * the order they are tried, e.g. `foo.mjs` gives `foo.mts`, `foo.mjs`,
- * `foo.d.mts`. Returns `undefined` for a name with any other extension.
+ * The filenames a name written with a code or declaration extension can refer
+ * to, in the order they are tried, e.g. `foo.mjs`, `foo.mts` and `foo.d.mts`
+ * each give `foo.mts`, `foo.mjs`, `foo.d.mts`. Returns `undefined` for a name
+ * with any other extension, or none.
  */
 function getSubstituteCandidates(name: string): string[] | undefined {
-  const extension = extname(name);
+  // `extname` reads only the last part of `foo.d.ts`, so a declaration
+  // extension is recognized first
+  const extension =
+    DECLARATION_EXTENSIONS.find((declaration) => name.endsWith(declaration)) ??
+    extname(name);
   const candidateExtensions = SUBSTITUTE_EXTENSIONS[extension];
   if (!candidateExtensions) {
     return undefined;
@@ -89,9 +109,9 @@ function getImplicitCandidates(stem: string): string[] {
  * The file a path names, given a test for whether a file exists. Every
  * resolver here walks these states, in order:
  *
- * - SUBSTITUTE: a name written with a JavaScript extension may name the output
- *   of a TypeScript file, so try its candidates, e.g. `foo.ts` then `foo.tsx`
- *   and so on for `foo.js`.
+ * - SUBSTITUTE: a name written with a code or declaration extension may name
+ *   another file of its module format, so try its candidates, e.g. `foo.ts`
+ *   then `foo.tsx` and so on for `foo.js`, `foo.ts` or `foo.d.ts`.
  * - EXACT: any other name is first tried as written.
  * - IMPLICIT: either way, then try the whole name with each extension, so
  *   `foo` names `foo.ts` and `foo.js` can still name `foo.js.ts`.

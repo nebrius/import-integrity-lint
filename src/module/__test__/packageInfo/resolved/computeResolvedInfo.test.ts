@@ -871,7 +871,7 @@ function resolveStatement(
     : modulePath;
 }
 
-describe('SUBSTITUTE: a name written with a JavaScript extension', () => {
+describe('SUBSTITUTE: a name written with a code or declaration extension', () => {
   it.each([
     // Each row's candidates, in order
     [['x.ts'], './x.js', 'x.ts'],
@@ -899,6 +899,31 @@ describe('SUBSTITUTE: a name written with a JavaScript extension', () => {
     // Each flavor finds its own source, and the two never compete
     [['dual.mts', 'dual.cts'], './dual.mjs', 'dual.mts'],
     [['dual.mts', 'dual.cts'], './dual.cjs', 'dual.cts'],
+    // A TypeScript extension has the same candidates as its JavaScript
+    // counterpart, as in tsc
+    [['x.ts'], './x.ts', 'x.ts'],
+    [['x.tsx'], './x.ts', 'x.tsx'],
+    [['x.js'], './x.ts', 'x.js'],
+    [['x.jsx'], './x.ts', 'x.jsx'],
+    [['x.d.ts'], './x.ts', 'x.d.ts'],
+    [['x.ts', 'x.tsx'], './x.ts', 'x.ts'],
+    [['x.ts', 'x.tsx'], './x.tsx', 'x.tsx'],
+    [['x.ts'], './x.tsx', 'x.ts'],
+    [['x.js', 'x.tsx'], './x.ts', 'x.tsx'],
+    [['x.mjs'], './x.mts', 'x.mjs'],
+    [['x.d.mts'], './x.mts', 'x.d.mts'],
+    [['x.cjs'], './x.cts', 'x.cjs'],
+    [['x.d.cts'], './x.cts', 'x.d.cts'],
+    // So does a declaration extension, which names the module it describes,
+    // with an implementation ahead of the declaration
+    [['x.ts'], './x.d.ts', 'x.ts'],
+    [['x.tsx'], './x.d.ts', 'x.tsx'],
+    [['x.ts', 'x.d.ts'], './x.d.ts', 'x.ts'],
+    [['x.d.ts'], './x.d.ts', 'x.d.ts'],
+    [['x.mts'], './x.d.mts', 'x.mts'],
+    [['x.d.mts'], './x.d.mts', 'x.d.mts'],
+    [['x.cts'], './x.d.cts', 'x.cts'],
+    [['x.d.cts'], './x.d.cts', 'x.d.cts'],
     // A failed substitution falls through to IMPLICIT with the whole name
     [['x.js.ts'], './x.js', 'x.js.ts'],
     [['x.js/index.ts'], './x.js', 'x.js/index.ts'],
@@ -910,7 +935,6 @@ describe('SUBSTITUTE: a name written with a JavaScript extension', () => {
 describe('EXACT: any other name', () => {
   it.each([
     [['styles.css'], './styles.css', 'styles.css'],
-    [['x.ts'], './x.ts', 'x.ts'],
     // A dotted name with no file of that name falls through to IMPLICIT
     [['user.service.ts'], './user.service', 'user.service.ts'],
     [['styles.css.ts'], './styles.css', 'styles.css.ts'],
@@ -1020,6 +1044,10 @@ describe('Unresolved', () => {
     [['x.cts'], './x.js'],
     [['x.mjs'], './x.js'],
     [['x.cjs'], './x.js'],
+    [['x.mts'], './x.ts'],
+    [['x.cts'], './x.ts'],
+    [['x.ts'], './x.mts'],
+    [['x.mts'], './x.d.ts'],
     // A name with an extension never names a file that only shares its stem
     [['x.css'], './x.js'],
     // A name with no extension never names a non-code file outside the list
@@ -1042,38 +1070,46 @@ describe('COMPLEMENT: a JavaScript module with a sibling declaration', () => {
     ['x.jsx', 'x.d.ts', './x.jsx'],
     ['x.mjs', 'x.d.mts', './x.mjs'],
     ['x.cjs', 'x.d.cts', './x.cjs'],
+    // The declaration's own spelling names the pair, as does a TypeScript one
+    ['x.js', 'x.d.ts', './x.d.ts'],
+    ['x.mjs', 'x.d.mts', './x.d.mts'],
+    ['x.cjs', 'x.d.cts', './x.d.cts'],
+    ['x.js', 'x.d.ts', './x.ts'],
   ];
 
-  describe.each(PAIRS)('%s + %s', (implementation, declaration, written) => {
-    const layout = [implementation, declaration];
-    const pair = `${implementation} + ${declaration}`;
+  describe.each(PAIRS)(
+    '%s + %s, written %s',
+    (implementation, declaration, written) => {
+      const layout = [implementation, declaration];
+      const pair = `${implementation} + ${declaration}`;
 
-    it.each([written, './x'])('every statement reads both for %s', (spec) => {
-      for (const statement of [
-        `import { A } from '${spec}';`,
-        `import type { A } from '${spec}';`,
-        `import * as A from '${spec}';`,
-        `import type * as A from '${spec}';`,
-        `void import('${spec}');`,
-        `import '${spec}';`,
-        `export { A } from '${spec}';`,
-        `export type { A } from '${spec}';`,
-        `export * from '${spec}';`,
-        `export type * from '${spec}';`,
-        `export * as A from '${spec}';`,
-      ]) {
-        expect(resolveStatement(layout, statement)).toBe(pair);
-      }
-    });
+      it.each([written, './x'])('every statement reads both for %s', (spec) => {
+        for (const statement of [
+          `import { A } from '${spec}';`,
+          `import type { A } from '${spec}';`,
+          `import * as A from '${spec}';`,
+          `import type * as A from '${spec}';`,
+          `void import('${spec}');`,
+          `import '${spec}';`,
+          `export { A } from '${spec}';`,
+          `export type { A } from '${spec}';`,
+          `export * from '${spec}';`,
+          `export type * from '${spec}';`,
+          `export * as A from '${spec}';`,
+        ]) {
+          expect(resolveStatement(layout, statement)).toBe(pair);
+        }
+      });
 
-    it('reads both for any import written in a declaration file', () => {
-      expect(
-        resolveStatement(layout, `import { A } from '${written}';`, {
-          consumer: 'consumer.d.ts',
-        })
-      ).toBe(pair);
-    });
-  });
+      it('reads both for any import written in a declaration file', () => {
+        expect(
+          resolveStatement(layout, `import { A } from '${written}';`, {
+            consumer: 'consumer.d.ts',
+          })
+        ).toBe(pair);
+      });
+    }
+  );
 
   it('never pairs a TypeScript file with a declaration', () => {
     const layout = ['x.ts', 'x.d.ts'];
@@ -1084,6 +1120,12 @@ describe('COMPLEMENT: a JavaScript module with a sibling declaration', () => {
       'x.ts'
     );
     expect(resolveStatement(layout, `import { A } from './x';`)).toBe('x.ts');
+    expect(resolveStatement(layout, `import { A } from './x.ts';`)).toBe(
+      'x.ts'
+    );
+    expect(resolveStatement(layout, `import type { A } from './x.d.ts';`)).toBe(
+      'x.ts'
+    );
   });
 });
 
@@ -1191,6 +1233,13 @@ describe('Fixed aliases', () => {
     ['utils', ['utils.ts', 'utils/index.ts'], 'utils.ts'],
     ['utils', ['utils/index.ts'], 'utils/index.ts'],
     ['data', ['data.json'], 'data.json'],
+    // Written with a TypeScript or declaration extension, a target substitutes
+    // like an import's path. tsc tries a written target exactly first, so the
+    // alias to `x.d.ts` beside `x.ts` is where the two differ.
+    ['x.ts', ['x.tsx'], 'x.tsx'],
+    ['x.d.ts', ['x.ts'], 'x.ts'],
+    ['x.d.ts', ['x.ts', 'x.d.ts'], 'x.ts'],
+    ['x.d.ts', ['x.js', 'x.d.ts'], 'x.js + x.d.ts'],
   ])('an alias to %s with %j resolves to %s', (target, layout, expected) => {
     expect(
       resolveStatement(layout, `import '@alias';`, {

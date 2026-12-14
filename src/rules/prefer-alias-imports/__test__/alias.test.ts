@@ -252,6 +252,22 @@ ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
       errors: [{ messageId: 'preferAlias' }],
       output: `import type { Config } from '@config';\n`,
     },
+    // An alias written against the declaration names the module it describes,
+    // so it matches a value import of the JavaScript file too
+    {
+      code: `import { load } from './config.js';\n`,
+      filename: FILE_STANDALONE,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          alias: { '@config': './config.d.ts' },
+          mode: 'fix',
+        },
+      },
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias' }],
+      output: `import { load } from '@config';\n`,
+    },
     // Reexport
     {
       code: `export { Button } from './components/Button';\n`,
