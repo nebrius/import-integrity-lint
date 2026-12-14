@@ -39,15 +39,15 @@ For example, the import statement `import { foo } from './bar'` gets boiled down
 
 A query hint after the module specifier, such as `?raw` in `'./file.txt?raw'`, is recorded apart from it as `moduleSpecifierQuery`, so `moduleSpecifier` names only the module. A URL keeps its query, which is part of the address.
 
-This phase is by far the most performance intensive of the four phases due to file reads and AST parsing, comprising about 80% of total execution time on a cold cache. At the same time, information computed for each file is completely independent of information in any other file. This independence is exploited at the caching layer: changes to any one file do not invalidate the cache for any other file.
+This phase is by far the most performance intensive of the four phases due to file reads and AST parsing, comprising about 84% of total execution time on a cold cache. At the same time, information computed for each file is completely independent of information in any other file. This independence is exploited at the caching layer: changes to any one file do not invalidate the cache for any other file.
 
-For example, this phase takes 2.1 seconds on a cold cache running on the VS Code codebase out of 2.6 seconds total, when run on the same system used in [the comparisons benchmarks](./comparisons.md#performance-and-accuracy). Subsequent file edits in the editor only take ~1ms due to the high cacheability of this phase.
+For example, this phase takes 2.2 seconds on a cold cache running on the VS Code codebase out of 2.6 seconds total, when run on the same system used in [the comparisons benchmarks](./comparisons.md#performance-and-accuracy). Subsequent file edits in the editor only take ~1ms due to the high cacheability of this phase.
 
 Details for the information computed in this stage can be viewed in the [types file for base information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/base.ts).
 
 ## Phase 2: Module specifier resolution
 
-This phase goes through every import/reexport entry from the first phase and resolves the module specifier. This phase is the second most performance intensive phase, taking around 15% of total execution time. On VS Code, this phase takes 0.4 seconds, out of 2.6 seconds total.
+This phase goes through every import/reexport entry from the first phase and resolves the module specifier. This phase is the second most performance intensive phase, taking around 10% of total execution time. On VS Code, this phase takes 0.26 seconds, out of 2.6 seconds total.
 
 Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or third party) in a very specific order:
 
@@ -66,7 +66,7 @@ Details for the information computed in this stage can be viewed in the [types f
 
 This third phase traverses the import/export graph created in the second phase to determine the ultimate source of all imports/reexports. In addition, we store other useful pieces of information, such as collecting a list of every file that imports a specific export, and linking each import statement to a specific export statement.
 
-This phase is the second least performance intensive, representing only about 4% of total run time. On the VS Code Codebase, this phase takes 100ms, out of 2.6 seconds total.
+This phase is the second least performance intensive, representing only about 6% of total run time. On the VS Code Codebase, this phase takes 156ms, out of 2.6 seconds total.
 
 Linking imports to exports can be non-trivial, especially if there are a lot of reexports. For example:
 
@@ -92,6 +92,6 @@ Details for the information computed in this stage can be viewed in the [types f
 
 This fourth phase collects the import graph analysis from each package in the monorepo to analyze cross-package imports and exports. This phase produces data similar to the third phase, except it utilizes information from the third phase to short-circuit many of its computations.
 
-This phase is the least performance intensive, representing less than 1% of total run time. On the VS Code Codebase, this phase takes 13ms, out of 2.6 seconds total. Similar to the third phase, this phase is not easily cached, but any caching would have negligible effect on total performance.
+This phase is the least performance intensive, representing less than 1% of total run time. On the VS Code Codebase, this phase takes 14ms, out of 2.6 seconds total. Similar to the third phase, this phase is not easily cached, but any caching would have negligible effect on total performance.
 
 Details for the information computed in this stage can also be viewed in the [types file for analyzed information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/analyzed.ts). Data populated by this phase have comments indicating that they are phase 4 data.
