@@ -76,4 +76,41 @@ describe('getAliasTarget', () => {
       ).toBeUndefined();
     }
   );
+
+  // A wildcard result is remembered per table, so these pin what it is keyed
+  // on: the specifier and the table, and never a fixed alias
+  describe('a lookup repeated', () => {
+    it.each([
+      ['a match', '@/x', join(SRC, 'x')],
+      ['no match', 'react', undefined],
+    ])('gives the same answer for %s', (_case, specifier, target) => {
+      const aliases = { fixedAliases: {}, wildcardAliases: { '@/': SRC } };
+      expect(getAliasTarget(specifier, aliases)).toBe(target);
+      expect(getAliasTarget(specifier, aliases)).toBe(target);
+    });
+
+    it("gives each table's own target", () => {
+      const src = { fixedAliases: {}, wildcardAliases: { '@/': SRC } };
+      const tests = { fixedAliases: {}, wildcardAliases: { '@/': TESTS } };
+      expect(getAliasTarget('@/x', src)).toBe(join(SRC, 'x'));
+      expect(getAliasTarget('@/x', tests)).toBe(join(TESTS, 'x'));
+      expect(getAliasTarget('@/x', src)).toBe(join(SRC, 'x'));
+    });
+
+    it('still prefers a fixed alias that the first lookup did not have', () => {
+      const wildcardAliases = { '@/': SRC };
+      expect(getAliasTarget('@/x', { fixedAliases: {}, wildcardAliases })).toBe(
+        join(SRC, 'x')
+      );
+      expect(
+        getAliasTarget('@/x', {
+          fixedAliases: { '@/x': join(ROOT, 'fixed.ts') },
+          wildcardAliases,
+        })
+      ).toBe(join(ROOT, 'fixed.ts'));
+      expect(getAliasTarget('@/x', { fixedAliases: {}, wildcardAliases })).toBe(
+        join(SRC, 'x')
+      );
+    });
+  });
 });

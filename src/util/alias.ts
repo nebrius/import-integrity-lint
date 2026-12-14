@@ -7,6 +7,16 @@ export type Aliases = Pick<
   'fixedAliases' | 'wildcardAliases'
 >;
 
+// The wildcard target found for each specifier looked up, per wildcard table.
+// The target depends only on the specifier and the table, never on the file
+// that imports it, and a package has far fewer distinct specifiers than
+// imports. Settings build a table once and never change it, so the table
+// itself is the key, and each package's table has entries of its own.
+const wildcardTargets = new WeakMap<
+  Aliases['wildcardAliases'],
+  Map<string, string | undefined>
+>();
+
 /**
  * The absolute path a specifier names through an alias, before any extension
  * is resolved, or `undefined` when no alias matches. Selection follows
@@ -26,6 +36,23 @@ export function getAliasTarget(
     return fixedAliases[specifier];
   }
 
+  let targets = wildcardTargets.get(wildcardAliases);
+  if (targets === undefined) {
+    targets = new Map();
+    wildcardTargets.set(wildcardAliases, targets);
+  }
+  if (targets.has(specifier)) {
+    return targets.get(specifier);
+  }
+  const target = getWildcardTarget(specifier, wildcardAliases);
+  targets.set(specifier, target);
+  return target;
+}
+
+function getWildcardTarget(
+  specifier: string,
+  wildcardAliases: Aliases['wildcardAliases']
+): string | undefined {
   // Wildcard prefixes are the map's keys, so no two are equal and the longest
   // match is unique. The wildcard is a string substitution, so the alias's
   // target need not be a folder: `lib-*` to `src/lib-*` names `src/lib-foo` for

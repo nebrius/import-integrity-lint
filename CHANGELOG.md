@@ -10,7 +10,7 @@
 - tsconfig's `extends` may be an array, `extends` written without `.json` is followed (2.x skipped it with a warning), and `${configDir}` in `paths`, `rootDir` and `outDir` is understood (TypeScript 5.5 or later)
 - Added `builtinProvider` to the data `getESMInfo` returns to custom rules, on a statement whose `resolvedModuleType` is `builtin`. It names the environment that defines the module, which is `node` for Node.js's own modules, with or without `node:`, `bun` for `bun`, and otherwise the prefix without its colon (`bun` for `bun:test`, `astro` for `astro:content`). `no-builtin-modules` compares it with its `allow` option
 - Added `createReporter` for custom rules. It returns a `report` function that takes a range in place of a location, along with the `messageId`, `data` and `fix` that `context.report` takes, and drops a report with the same range, message and data as one it has already made. A rule about the module a statement names needs it to report a statement once, since `import { a, b } from './bar'` has an entry for each name and each finds the same problem
-- Resolution is faster: on a synthetic package of 20,800 files and 280,000 imports, a full resolve takes about 260 ms (220 ms when every specifier is written with `.js`), against 345 ms (365 ms) in 2.1.0
+- Resolution is faster: on a synthetic package of 20,800 files and 280,000 imports, a full resolve takes about 260 ms (220 ms when every specifier is written with `.js`), against 345 ms (365 ms) in 2.1.0. Wildcard aliases are no longer tested once for every import, since each distinct specifier is matched against them once and later imports of it reuse the answer
 
 ### Breaking changes
 
