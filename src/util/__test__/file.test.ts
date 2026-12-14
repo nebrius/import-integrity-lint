@@ -166,9 +166,9 @@ it('Applies .gitignore files nested inside the package tree', async () => {
   expect(filePaths).toContain(join(TEST_PACKAGE_DIR, 'src/a.ts'));
 });
 
-// The tree is built in a temporary directory, where a file that a .gitignore
-// ignores exists on every checkout, since nothing has to be committed
-describe('.gitignore files in a tree', () => {
+// The tree is built in a temporary directory, where a file that is ignored
+// exists on every checkout, since nothing has to be committed
+describe('Ignored files in a tree', () => {
   let rootDir: string;
   beforeAll(() => {
     rootDir = mkdtempSync(join(tmpdir(), 'import-integrity-test-'));
@@ -181,6 +181,8 @@ describe('.gitignore files in a tree', () => {
       'foo/.gitignore': '*.ts\n',
       'foo/ignored.ts': '',
       'foo-bar/kept.ts': '',
+      '.hidden/x.ts': '',
+      'dist/x.ts': '',
     };
     for (const [path, contents] of Object.entries(files)) {
       mkdirSync(dirname(join(rootDir, path)), { recursive: true });
@@ -193,7 +195,8 @@ describe('.gitignore files in a tree', () => {
 
   async function getFilePaths(
     ignorePatterns: string[] = [],
-    ignoreOverridePatterns: string[] = []
+    ignoreOverridePatterns: string[] = [],
+    defaultIgnoreOverrides: string[] = []
   ) {
     const toPatterns = (patterns: string[]) =>
       patterns.map((contents) => ({ dir: rootDir, contents }));
@@ -201,7 +204,7 @@ describe('.gitignore files in a tree', () => {
       rootDir,
       toPatterns(ignorePatterns),
       toPatterns(ignoreOverridePatterns),
-      []
+      defaultIgnoreOverrides
     );
     return files.map(({ filePath }) => filePath);
   }
@@ -224,6 +227,23 @@ describe('.gitignore files in a tree', () => {
     expect(
       isFileIgnored(rootDir, join(dirname(rootDir), 'outside.gen.ts'))
     ).toBe(false);
+  });
+
+  // A file that is linted is asked about with the same check the files are
+  // listed with, so it can't be analyzed when the listing leaves it out
+  it('Ignores a file that is ignored by default, whatever the patterns say', async () => {
+    const filePaths = await getFilePaths([], ['.hidden/x.ts', 'dist/x.ts']);
+    for (const path of ['.hidden/x.ts', 'dist/x.ts']) {
+      expect(filePaths).not.toContain(join(rootDir, path));
+      expect(isFileIgnored(rootDir, join(rootDir, path))).toBe(true);
+    }
+  });
+
+  it('Brings back a file that is ignored by default with defaultIgnoreOverrides', async () => {
+    const filePaths = await getFilePaths([], [], ['.hidden']);
+    expect(filePaths).toContain(join(rootDir, '.hidden/x.ts'));
+    expect(isFileIgnored(rootDir, join(rootDir, '.hidden/x.ts'))).toBe(false);
+    expect(isFileIgnored(rootDir, join(rootDir, 'dist/x.ts'))).toBe(true);
   });
 
   it("Doesn't apply a nested .gitignore to a sibling directory that shares its name prefix", async () => {

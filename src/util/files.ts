@@ -191,15 +191,8 @@ export function getFilesSync(
     parentPackageJsons,
     ignorePatterns,
     ignoreOverridePatterns,
-    // Nested .gitignore files are collected from the unfiltered list, since
-    // the default-ignore filter below always removes them (their basename
-    // starts with a dot)
+    defaultIgnoreOverrides,
     potentialFiles
-      .filter(({ filePath }) => basename(filePath) === '.gitignore')
-      .map(({ filePath }) => filePath),
-    potentialFiles.filter(
-      ({ filePath }) => !isDefaultIgnoredPath(filePath, defaultIgnoreOverrides)
-    )
   );
 }
 
@@ -248,15 +241,8 @@ export async function getFiles(
     parentPackageJsons,
     ignorePatterns,
     ignoreOverridePatterns,
-    // Nested .gitignore files are collected from the unfiltered list, since
-    // the default-ignore filter below always removes them (their basename
-    // starts with a dot)
+    defaultIgnoreOverrides,
     potentialFiles
-      .filter(({ filePath }) => basename(filePath) === '.gitignore')
-      .map(({ filePath }) => filePath),
-    potentialFiles.filter(
-      ({ filePath }) => !isDefaultIgnoredPath(filePath, defaultIgnoreOverrides)
-    )
   );
 }
 
@@ -365,6 +351,7 @@ type IgnoreEntry = {
 
 type IgnoreData = {
   cache: Map<string, boolean>;
+  defaultIgnoreOverrides: string[];
   ignores: IgnoreEntry[];
   overrides: IgnoreEntry[];
   // The folder the .gitignore files were read up to, which the paths given to
@@ -375,6 +362,12 @@ type IgnoreData = {
 
 // Map from packageRootDir to ignore data
 const ignoreData = new Map<string, IgnoreData>();
+
+// Whether a file is left out of the analysis: ignored by default (see
+// isDefaultIgnoredPath), else by ignorePatterns or a .gitignore, unless
+// ignoreOverridePatterns brings it back. Files are listed through this, and
+// rules ask it about the file they lint, so a file the listing leaves out is
+// never added to the cache when it is linted.
 export function isFileIgnored(packageRootDir: string, filePath: string) {
   const data = ignoreData.get(packageRootDir);
   if (!data) {
@@ -385,6 +378,13 @@ export function isFileIgnored(packageRootDir: string, filePath: string) {
   const fileCacheResult = data.cache.get(filePath);
   if (typeof fileCacheResult === 'boolean') {
     return fileCacheResult;
+  }
+
+  // A file ignored by default stays ignored whatever the patterns say. Only
+  // defaultIgnoreOverrides brings it back
+  if (isDefaultIgnoredPath(filePath, data.defaultIgnoreOverrides)) {
+    data.cache.set(filePath, true);
+    return true;
   }
 
   // Check override patterns first - if matched, file is NOT ignored
@@ -566,7 +566,7 @@ function buildFileList(
   parentPackageJsons: string[],
   ignorePatterns: IgnorePattern[],
   ignoreOverridePatterns: IgnorePattern[],
-  nestedGitignoreFiles: string[],
+  defaultIgnoreOverrides: string[],
   potentialFiles: PotentialFile[]
 ) {
   // Create the ignore instances for use in filtering
@@ -574,7 +574,8 @@ function buildFileList(
     packageRootDir,
     ignorePatterns,
     ignoreOverridePatterns,
-    nestedGitignoreFiles
+    defaultIgnoreOverrides,
+    potentialFiles
   );
 
   // Filter out ignored files
@@ -603,7 +604,8 @@ function initializeIgnores(
   packageRootDir: string,
   ignorePatterns: IgnorePattern[],
   ignoreOverridePatterns: IgnorePattern[],
-  nestedGitignoreFiles: string[]
+  defaultIgnoreOverrides: string[],
+  potentialFiles: PotentialFile[]
 ) {
   if (ignoreData.has(packageRootDir)) {
     return;
@@ -636,12 +638,15 @@ function initializeIgnores(
   const gitignoreRootDir = currentDir;
 
   // Read in every .gitignore, keyed by its folder relative to where the walk
-  // stopped, in the form patterns use. The walk-up and the traversal both find
-  // packageRootDir's own .gitignore, so deduplicate
+  // stopped, in the form patterns use: those above packageRootDir, and those
+  // the traversal found inside it. Both find packageRootDir's own .gitignore,
+  // so deduplicate
   const gitignores = new Map<string, string>();
   for (const filePath of new Set([
     ...extraIgnoreFiles,
-    ...nestedGitignoreFiles,
+    ...potentialFiles
+      .filter(({ filePath }) => basename(filePath) === '.gitignore')
+      .map(({ filePath }) => filePath),
   ])) {
     gitignores.set(
       splitPathIntoSegments(relative(gitignoreRootDir, dirname(filePath))).join(
@@ -652,6 +657,7 @@ function initializeIgnores(
   }
 
   ignoreData.set(packageRootDir, {
+    defaultIgnoreOverrides,
     ignores: ignorePatterns.map((i) => ({
       dir: i.dir,
       ig: ignore().add(i.contents),

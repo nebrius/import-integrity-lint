@@ -61,7 +61,9 @@ export function getESMInfo(context: GenericContext) {
   }
 
   // We have to call initializePackage first before we can check if this file
-  // is ignored, because initializePackage initializes the ignore cache
+  // is ignored, because initializePackage initializes the ignore cache. The
+  // check is the one files are listed with, default ignores included, so a
+  // file the listing leaves out is never added to the cache below
   if (isFileIgnored(packageSettings.packageRootDir, context.filename)) {
     return;
   }
