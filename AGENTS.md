@@ -81,7 +81,7 @@ See [Creating new rules](README.md#creating-new-rules) for detailed documentatio
 
 1. Create a new directory under `src/rules/` named after the published rule name (e.g. `src/rules/no-foo-bar/`)
 2. Implement the rule in `rule.ts` using `createRule` from `src/rules/util.ts`
-3. Use `getESMInfo(context)` to access parsed import/export information
+3. Use `getESMInfo(context)` to access parsed import/export information, and report through `createReporter(context)` from `src/rules/util.ts`, at the range the problem is about: `moduleSpecifierNodeRange` for a problem with the module a statement names, `symbolNodeRange` for a problem with one name, and `statementNodeRange` for a problem with the statement itself. A statement that names several things has an entry for each name, and the reporter drops the identical reports that a problem with its module gives.
 4. Add tests in `__test__/` subdirectory:
    - Create a `project/` directory with sample source files for the rule to analyze
    - Tests point `rootDir` to this project directory (see `TEST_PROJECT_DIR` constant)

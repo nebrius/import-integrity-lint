@@ -133,6 +133,31 @@ export type { ns2 } from './renamed';
     },
   ],
   invalid: [
+    // An import of a test file is a problem with the module, reported once,
+    // however many names the statement imports
+    {
+      code: `import { bTest, bTest as other } from './__test__/b';\n\nconsole.log(bTest, other);\n`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTestImports' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Each `_testOnly` name is a problem of its own, and is reported
+    {
+      code: `import { _testOnlyHelper, _testOnlyHelper as other } from './c';\n\nconsole.log(_testOnlyHelper, other);\n`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTestImports' }, { messageId: 'noTestImports' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // A test file is reported at the module specifier, so a statement that
     // spans lines is reported on the specifier's line
     {

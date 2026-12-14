@@ -6,7 +6,7 @@ import type {
   AnalyzedSingleImport,
   AnalyzedSingleReexport,
 } from '../../types/analyzed.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 // Every statement that carries a module specifier
 type Statement =
@@ -35,6 +35,7 @@ export const noUnresolvedImports = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -66,9 +67,9 @@ export const noUnresolvedImports = createRule({
       if (entry.moduleSpecifier !== '') {
         return false;
       }
-      context.report({
+      report({
         messageId: 'emptyModuleSpecifier',
-        loc: getLocFromRange(context, entry.moduleSpecifierNodeRange),
+        range: entry.moduleSpecifierNodeRange,
       });
       return true;
     }
@@ -94,8 +95,8 @@ export const noUnresolvedImports = createRule({
         importEntry.type === 'singleImport' &&
         importEntry.rootModuleType === undefined
       ) {
-        context.report({
-          loc: getLocFromRange(context, importEntry.symbolNodeRange),
+        report({
+          range: importEntry.symbolNodeRange,
           messageId: 'noUnresolvedImports',
           data: {
             name: importEntry.importName,
@@ -121,8 +122,8 @@ export const noUnresolvedImports = createRule({
         reexportEntry.rootModuleType === undefined &&
         (reexportEntry.isEntryPoint || reexportEntry.isExternallyImported)
       ) {
-        context.report({
-          loc: getLocFromRange(context, reexportEntry.symbolNodeRange),
+        report({
+          range: reexportEntry.symbolNodeRange,
           messageId: 'noUnresolvedImports',
           data: {
             name: reexportEntry.exportName,

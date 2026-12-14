@@ -13,7 +13,7 @@ import {
   splitPathIntoSegments,
   toDotRelativePath,
 } from '../../util/files.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 const MODE_DEFAULT = 'relative-if-local';
 const MIN_SHARED_PATH_DEPTH_DEFAULT = 1;
@@ -95,6 +95,7 @@ export const preferAliasImports = createRule<
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     /* istanbul ignore if */
     if (!esmInfo) {
@@ -227,9 +228,9 @@ export const preferAliasImports = createRule<
       moduleSpecifier: string,
       newSpecifier: string
     ) {
-      context.report({
+      report({
         messageId,
-        loc: getLocFromRange(context, moduleSpecifierNodeRange),
+        range: moduleSpecifierNodeRange,
         data:
           messageId === 'preferAlias'
             ? { alias: newSpecifier, relative: moduleSpecifier }

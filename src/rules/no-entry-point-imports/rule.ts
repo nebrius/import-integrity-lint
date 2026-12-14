@@ -1,4 +1,4 @@
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 export const noEntryPointImports = createRule({
   name: 'no-entry-point-imports',
@@ -16,6 +16,7 @@ export const noEntryPointImports = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -43,9 +44,9 @@ export const noEntryPointImports = createRule({
         (rootFileDetails.entryPointSpecifier !== undefined ||
           rootFileDetails.isExternallyImported)
       ) {
-        context.report({
+        report({
           messageId: 'noEntryPointImports',
-          loc: getLocFromRange(context, importEntry.symbolNodeRange),
+          range: importEntry.symbolNodeRange,
         });
       }
     }
@@ -62,9 +63,9 @@ export const noEntryPointImports = createRule({
         continue;
       }
       if (fileDetails.entryPointSpecifier || fileDetails.isExternallyImported) {
-        context.report({
+        report({
           messageId: 'noEntryPointImports',
-          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
+          range: importEntry.moduleSpecifierNodeRange,
         });
       }
     }

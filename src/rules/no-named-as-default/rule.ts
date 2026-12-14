@@ -1,5 +1,5 @@
 import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 /**
  * Whether a file the statement reads has a named export called `name`. A
@@ -49,6 +49,7 @@ export const noNamedAsDefault = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -69,8 +70,8 @@ export const noNamedAsDefault = createRule({
         importEntry.resolvedModuleType === 'firstPartyCode' &&
         hasNamedExport(packageInfo, importEntry, importEntry.importAlias)
       ) {
-        context.report({
-          loc: getLocFromRange(context, importEntry.symbolNodeRange),
+        report({
+          range: importEntry.symbolNodeRange,
           messageId: 'noNamedAsDefault',
         });
       }
@@ -82,8 +83,8 @@ export const noNamedAsDefault = createRule({
         reexportEntry.resolvedModuleType === 'firstPartyCode' &&
         hasNamedExport(packageInfo, reexportEntry, reexportEntry.exportName)
       ) {
-        context.report({
-          loc: getLocFromRange(context, reexportEntry.symbolNodeRange),
+        report({
+          range: reexportEntry.symbolNodeRange,
           messageId: 'noNamedAsDefault',
         });
       }

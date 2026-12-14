@@ -326,6 +326,80 @@ export type * as e1star from '../e/e1';`,
     },
   ],
   invalid: [
+    // A problem with the module a statement names is reported once, however
+    // many names the statement imports
+    {
+      code: `import { fs, fs as fs2 } from 'node:fs';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'restrictedImport' }],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'third-party',
+              moduleSpecifier: 'node:fs',
+              denied: [/a\.ts$/],
+            },
+          ],
+        },
+      ],
+    },
+    // The type-only name is excluded and the value is not, so the statement is
+    // reported once, for the value
+    {
+      code: `import { type e1, e1 as value } from '../e/e1';`,
+      filename: FILE_D,
+      errors: [{ messageId: 'restrictedImport' }],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'first-party',
+              filepath: /(.+?)\/[a-zA-Z0-9-_]+\.ts$/,
+              allowed: [/$1\/[a-zA-Z0-9-_]+\.ts$/],
+              excludeTypeImports: true,
+            },
+          ],
+        },
+      ],
+    },
+    // Two restrictions with different messages are two problems, and both are
+    // reported
+    {
+      code: `import { fs } from 'node:fs';`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'restrictedImport', data: { message: 'First' } },
+        { messageId: 'restrictedImport', data: { message: 'Second' } },
+      ],
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR, mode: 'fix' },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'third-party',
+              moduleSpecifier: 'node:fs',
+              denied: [/a\.ts$/],
+              message: 'First',
+            },
+            {
+              type: 'third-party',
+              moduleSpecifier: 'node:fs',
+              denied: [/a\.ts$/],
+              message: 'Second',
+            },
+          ],
+        },
+      ],
+    },
     // Reported at the module specifier, so a statement that spans lines is
     // reported on the specifier's line
     {

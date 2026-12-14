@@ -6,12 +6,7 @@ import { z } from 'zod';
 
 import { escapeRegExp } from '../../util/code.js';
 import { exitWithError } from '../../util/error.js';
-import {
-  createRule,
-  getESMInfo,
-  getLocFromRange,
-  isTypeOnly,
-} from '../util.js';
+import { createReporter, createRule, getESMInfo, isTypeOnly } from '../util.js';
 
 const RULE_NAME = 'import-integrity/no-restricted-imports';
 
@@ -232,6 +227,7 @@ export const noRestrictedImports = createRule<
     const entries = result.data.rules;
 
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -336,11 +332,8 @@ export const noRestrictedImports = createRule<
             }
           }
           if (!isAllowed) {
-            context.report({
-              loc: getLocFromRange(
-                context,
-                importEntry.moduleSpecifierNodeRange
-              ),
+            report({
+              range: importEntry.moduleSpecifierNodeRange,
               messageId: 'restrictedImport',
               data: {
                 message:
@@ -367,11 +360,8 @@ export const noRestrictedImports = createRule<
             }
           }
           if (isDenied) {
-            context.report({
-              loc: getLocFromRange(
-                context,
-                importEntry.moduleSpecifierNodeRange
-              ),
+            report({
+              range: importEntry.moduleSpecifierNodeRange,
               messageId: 'restrictedImport',
               data: {
                 message:

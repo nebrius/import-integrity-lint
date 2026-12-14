@@ -24,6 +24,7 @@ export {
   registerUpdateListener,
   isNonTestFile,
   getLocFromRange,
+  createReporter,
 } from './rules/util.js';
 
 // Plugin export

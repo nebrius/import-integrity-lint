@@ -10,7 +10,7 @@ Import Integrity is designed to be extended. For a complete example, check out t
 
 ## `getESMInfo(context)`
 
-This is the most important of the four functions. If the file represented by the ESLint context has been analyzed by Import Integrity, an object with the following properties is returned, otherwise `undefined` is returned:
+This is the most important of the five functions. If the file represented by the ESLint context has been analyzed by Import Integrity, an object with the following properties is returned, otherwise `undefined` is returned:
 
 - `fileInfo`: analyzed ESM info for the current file
 - `packageInfo`: analyzed ESM info for the current package
@@ -26,9 +26,9 @@ Each ESM entry includes up to three AST node ranges. A range is the start and en
 - `moduleSpecifierNodeRange`, on every import and re-export, covers the module specifier as written, quotes and any query hint included (`'./bar?raw'`). For `import()` it covers the expression passed in, even when that isn't a string. Use it for a problem with the module a statement names, such as a package that isn't listed in `package.json`.
 - `symbolNodeRange` covers the names an entry writes: `foo` in `import { foo } from './bar'`, both names in `foo as baz`, `foo` in `export const foo = 1`, and `default` in `export default 1`. Use it for a problem with one name. A side effect import, `import()` and an `export *` with no name write no name, so they don't have it, and the types say so.
 
-An import or re-export statement that names several things, such as `import { a, b } from './bar'`, has an entry for each name, and every one of them has the same statement and module specifier ranges. A rule that reports a problem with the module once per entry reports the same thing once per name.
+An import or re-export statement that names several things, such as `import { a, b } from './bar'`, has an entry for each name, and every one of them has the same statement and module specifier ranges. A rule that reports a problem with the module once per entry reports the same thing once per name, unless it reports through [`createReporter`](#createreportercontext).
 
-See [`getLocFromRange`](#getlocfromrangecontext-range) for more information on using ranges to report errors.
+See [`createReporter`](#createreportercontext) and [`getLocFromRange`](#getlocfromrangecontext-range) for more information on using ranges to report errors.
 
 When creating a rule, you shouldn't traverse the AST yourself, since the AST has already been traversed for you. Each `context` callback should look something like this:
 
@@ -54,9 +54,30 @@ create(context) {
 
 Note that an empty object is returned, indicating we don't want to traverse the AST.
 
+## `createReporter(context)`
+
+`createReporter` returns a `report` function that takes a range in place of a location, and drops a report with the same range, message and data as one it has already made. Create one in your rule's `create` function, and report through it:
+
+```js
+create(context) {
+  const report = createReporter(context);
+  // ...
+  for (const importEntry of fileInfo.singleImports) {
+    if (isProblem(importEntry)) {
+      report({
+        range: importEntry.moduleSpecifierNodeRange,
+        messageId: 'someMessageId',
+      });
+    }
+  }
+}
+```
+
+It takes the same `messageId`, `data` and `fix` as `context.report`. A rule about the module a statement names needs it to report a statement once: `import { a, b } from './bar'` has an entry for each name, and both find the same problem at the same module specifier. Reports that differ in any way are all kept, so a problem with each of two names is reported twice, once at each name.
+
 ## `getLocFromRange(context, range)`
 
-As we read in the previous section, Import Integrity provides AST ranges for reporting errors. `context.report` however doesn't accept ranges directly, so we need to convert it first. `getLocFromRange` is a small wrapper around ESLint's built-in utilities for converting ranges to locations, which `context.report` _can_ accept. Reporting an error using this function looks like this:
+As we read in the [`getESMInfo`](#getesminfocontext) section, Import Integrity provides AST ranges for reporting errors. `context.report` however doesn't accept ranges directly, so we need to convert it first, which `createReporter` does for you. `getLocFromRange` is a small wrapper around ESLint's built-in utilities for converting ranges to locations, which `context.report` _can_ accept. Reporting an error using this function looks like this:
 
 ```js
 context.report({

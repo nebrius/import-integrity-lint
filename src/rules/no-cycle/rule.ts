@@ -5,9 +5,9 @@ import {
   getRelativePathFromRoot,
 } from '../../util/files.js';
 import {
+  createReporter,
   createRule,
   getESMInfo,
-  getLocFromRange,
   isTypeOnly,
   registerUpdateListener,
 } from '../util.js';
@@ -335,6 +335,7 @@ export const noCycle = createRule<Options, MessageIds>({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package,
     // e.g. because it's ignored
@@ -382,9 +383,9 @@ export const noCycle = createRule<Options, MessageIds>({
       }
       reportedTargets.add(target);
       const cycle = findCyclePath(context.filename, target, packageInfo, scc);
-      context.report({
+      report({
         messageId: 'noCycles',
-        loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
+        range: importEntry.moduleSpecifierNodeRange,
         data: {
           cyclePath: renderCyclePath(packageInfo.packageRootDir, cycle),
         },

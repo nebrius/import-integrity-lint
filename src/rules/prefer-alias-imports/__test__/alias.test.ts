@@ -145,6 +145,16 @@ ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
   ],
 
   invalid: [
+    // A problem with the module a statement names is reported once, however
+    // many names the statement imports
+    {
+      code: `import { Button, Button as B } from './components/Button';\n`,
+      filename: FILE_INDEX,
+      settings: WILDCARD_SETTINGS,
+      options: [{ mode: 'always' }],
+      errors: [{ messageId: 'preferAlias' }],
+      output: `import { Button, Button as B } from '@/components/Button';\n`,
+    },
     // Reported at the module specifier, so a statement that spans lines is
     // reported on the specifier's line
     {

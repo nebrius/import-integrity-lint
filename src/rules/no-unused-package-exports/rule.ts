@@ -1,7 +1,7 @@
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 const schema = z
   .strictObject({
@@ -31,6 +31,7 @@ export const noUnusedPackageExports = createRule<
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -72,9 +73,9 @@ export const noUnusedPackageExports = createRule<
         continue;
       }
       if (exportEntry.externallyImportedBy.length === 0) {
-        context.report({
+        report({
           messageId: 'noUnusedPackageExports',
-          loc: getLocFromRange(context, exportEntry.symbolNodeRange),
+          range: exportEntry.symbolNodeRange,
           data: {
             name: exportEntry.exportName,
           },

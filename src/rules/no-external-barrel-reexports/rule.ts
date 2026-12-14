@@ -1,4 +1,4 @@
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 export const noExternalBarrelReexports = createRule({
   name: 'no-external-barrel-reexports',
@@ -18,6 +18,7 @@ export const noExternalBarrelReexports = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -38,8 +39,8 @@ export const noExternalBarrelReexports = createRule({
         reexportEntry.resolvedModuleType === 'builtin' ||
         reexportEntry.resolvedModuleType === 'thirdParty'
       ) {
-        context.report({
-          loc: getLocFromRange(context, reexportEntry.moduleSpecifierNodeRange),
+        report({
+          range: reexportEntry.moduleSpecifierNodeRange,
           messageId: 'noExternalBarrelReexports',
         });
       }

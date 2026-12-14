@@ -85,6 +85,23 @@ ruleTester.run('no-entry-point-imports', noEntryPointImports, {
     },
   ],
   invalid: [
+    // Each name that comes from an entry point is a problem of its own, and is
+    // reported
+    {
+      code: `import { a, a as other } from './a';\n\nconsole.log(a, other);\n`,
+      filename: FILE_B,
+      errors: [
+        { messageId: 'noEntryPointImports' },
+        { messageId: 'noEntryPointImports' },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+          entryPointFiles: { '.': `./${FILE_A_ENTRY_POINT}` },
+        },
+      },
+    },
     // The entry point is the module, so a type import that reads the module's
     // declaration still imports from the entry point
     ...TYPE_CONSUMERS.map(({ filename, code }) => ({

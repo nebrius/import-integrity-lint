@@ -1,4 +1,4 @@
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 export const noUnnamedEntryPointExports = createRule({
   name: 'no-unnamed-entry-point-exports',
@@ -17,6 +17,7 @@ export const noUnnamedEntryPointExports = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -34,8 +35,8 @@ export const noUnnamedEntryPointExports = createRule({
     // Now check reexports
     for (const reexportEntry of fileInfo.barrelReexports) {
       if (!reexportEntry.exportName) {
-        context.report({
-          loc: getLocFromRange(context, reexportEntry.statementNodeRange),
+        report({
+          range: reexportEntry.statementNodeRange,
           messageId: 'noUnnamedEntryPointExports',
         });
       }

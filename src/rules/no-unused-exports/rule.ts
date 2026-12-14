@@ -1,5 +1,5 @@
 import { isDeclarationFile } from '../../util/code.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 export const noUnusedExports = createRule({
   name: 'no-unused-exports',
@@ -26,6 +26,7 @@ export const noUnusedExports = createRule({
     }
 
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -57,14 +58,11 @@ export const noUnusedExports = createRule({
         exportEntry.importedBy.length === 0 &&
         exportEntry.barrelImportedBy.length === 0
       ) {
-        context.report({
+        report({
           messageId: 'noUnusedExports',
           // An `export *` with no name writes no symbol, so it is reported at
           // its statement
-          loc: getLocFromRange(
-            context,
-            exportEntry.symbolNodeRange ?? exportEntry.statementNodeRange
-          ),
+          range: exportEntry.symbolNodeRange ?? exportEntry.statementNodeRange,
           data: {
             name: exportEntry.exportName || '<unnamed>',
           },

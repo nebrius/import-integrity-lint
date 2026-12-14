@@ -8,9 +8,9 @@ import type {
   AnalyzedSingleReexport,
 } from '../../types/analyzed.js';
 import {
+  createReporter,
   createRule,
   getESMInfo,
-  getLocFromRange,
   isNonTestFile,
   isTestOnlyName,
   isTypeOnly,
@@ -107,6 +107,7 @@ export const noTestImportsInProd = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -142,8 +143,8 @@ export const noTestImportsInProd = createRule({
         importEntry.resolvedModulePath &&
         !isNonTestFile(importEntry.resolvedModulePath)
       ) {
-        context.report({
-          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
+        report({
+          range: importEntry.moduleSpecifierNodeRange,
           messageId: 'noTestImports',
         });
         continue;
@@ -155,8 +156,8 @@ export const noTestImportsInProd = createRule({
         'importName' in importEntry &&
         isTestOnlyName(importEntry.importName)
       ) {
-        context.report({
-          loc: getLocFromRange(context, importEntry.symbolNodeRange),
+        report({
+          range: importEntry.symbolNodeRange,
           messageId: 'noTestImports',
         });
         continue;
@@ -174,17 +175,15 @@ export const noTestImportsInProd = createRule({
       }
       const testOnlyName = testOnlyReach.get(importEntry);
       if (testOnlyName !== undefined) {
-        context.report({
+        report({
           // A single import or reexport reaches it through its one name. A
           // namespace import, `import()` or `export *` takes the module whole,
           // so it reaches it through the module it names.
-          loc: getLocFromRange(
-            context,
+          range:
             importEntry.type === 'singleImport' ||
-              importEntry.type === 'singleReexport'
+            importEntry.type === 'singleReexport'
               ? importEntry.symbolNodeRange
-              : importEntry.moduleSpecifierNodeRange
-          ),
+              : importEntry.moduleSpecifierNodeRange,
           messageId:
             importEntry.type === 'singleReexport' ||
             importEntry.type === 'barrelReexport'

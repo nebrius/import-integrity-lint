@@ -193,6 +193,34 @@ export * from 'unknown';`,
   ],
 
   invalid: [
+    // A problem with the module a statement names is reported once, however
+    // many names the statement imports
+    {
+      code: `import { x, y } from ''`,
+      filename: FILE_A,
+      errors: [{ messageId: 'emptyModuleSpecifier' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Each missing name is a problem of its own, and is reported
+    {
+      code: `import { unknown1, unknown2 } from './b'`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'noUnresolvedImports', data: { name: 'unknown1' } },
+        { messageId: 'noUnresolvedImports', data: { name: 'unknown2' } },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // Reported at the name with no export behind it
     {
       code: `import { unknown } from './b'`,

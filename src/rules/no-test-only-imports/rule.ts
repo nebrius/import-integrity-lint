@@ -1,8 +1,8 @@
 import { isDeclarationFile } from '../../util/code.js';
 import {
+  createReporter,
   createRule,
   getESMInfo,
-  getLocFromRange,
   isNonTestFile,
   isTestOnlyName,
   isTypeOnly,
@@ -34,6 +34,7 @@ export const noTestOnlyImports = createRule({
     }
 
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -88,14 +89,11 @@ export const noTestOnlyImports = createRule({
         continue;
       }
 
-      context.report({
+      report({
         messageId: 'noTestOnlyImports',
         // An `export *` with no name writes no symbol, so it is reported at
         // its statement
-        loc: getLocFromRange(
-          context,
-          exportEntry.symbolNodeRange ?? exportEntry.statementNodeRange
-        ),
+        range: exportEntry.symbolNodeRange ?? exportEntry.statementNodeRange,
         data: {
           name: exportEntry.exportName || '<unnamed>',
         },

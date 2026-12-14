@@ -1,5 +1,9 @@
 import type { TSESTree } from '@typescript-eslint/utils';
 import { ESLintUtils } from '@typescript-eslint/utils';
+import type {
+  ReportFixFunction,
+  RuleContext,
+} from '@typescript-eslint/utils/ts-eslint';
 
 import {
   getPackageInfo,
@@ -103,6 +107,50 @@ export function getLocFromRange(
   const start = context.sourceCode.getLocFromIndex(range[0]);
   const end = context.sourceCode.getLocFromIndex(range[1]);
   return { start, end };
+}
+
+/**
+ * Returns a `report` that reports at a range, and drops a report with the same
+ * range, message and data as one it has already made.
+ *
+ * A statement that names several things, such as `import { a, b } from 'fs'`,
+ * has an entry for each name, and a problem with the module it names is found
+ * once per entry, at the same module specifier range. Reporting through this
+ * reports it once. Reports that differ in any way are all kept, so two names
+ * that each have their own problem are each reported. A fix is not compared:
+ * reports with the same range, message and data come from the same problem, so
+ * they carry the same fix.
+ *
+ * Create one per run of a rule, in its `create` function.
+ */
+export function createReporter<
+  MessageIds extends string,
+  Options extends readonly unknown[],
+>(context: Readonly<RuleContext<MessageIds, Options>>) {
+  const reported = new Set<string>();
+  return function report({
+    range,
+    messageId,
+    data,
+    fix,
+  }: {
+    range: TSESTree.Node['range'];
+    messageId: MessageIds;
+    data?: Record<string, unknown>;
+    fix?: ReportFixFunction;
+  }) {
+    const key = JSON.stringify([range, messageId, data]);
+    if (reported.has(key)) {
+      return;
+    }
+    reported.add(key);
+    context.report({
+      loc: getLocFromRange(context, range),
+      messageId,
+      data,
+      fix,
+    });
+  };
 }
 
 const fileWatchingInitialized = new Set<string>();

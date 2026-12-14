@@ -189,6 +189,22 @@ import 'virtual:pwa-register';`,
   ],
 
   invalid: [
+    // A problem with the module a statement names is reported once, however
+    // many names the statement imports
+    {
+      code: `import { x, y } from 'unknown';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'unlistedDependency' }],
+      settings: SETTINGS,
+    },
+    // Only @types/react is listed, so the type-only name is covered and the
+    // value is not. The statement is reported once, for the value.
+    {
+      code: `import { type JSX, useState } from 'react';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'unlistedDependency' }],
+      settings: SETTINGS,
+    },
     // Reported at the module specifier, so a statement that spans lines is
     // reported on the specifier's line
     {

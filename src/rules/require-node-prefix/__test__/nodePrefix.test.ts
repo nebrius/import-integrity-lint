@@ -59,6 +59,20 @@ import { DurableObject } from 'cloudflare:workers';`,
   ],
 
   invalid: [
+    // A problem with the module a statement names is reported once, however
+    // many names the statement imports
+    {
+      code: `import { readFileSync, writeFileSync } from 'fs';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'missingNodePrefix' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+      output: `import { readFileSync, writeFileSync } from 'node:fs';`,
+    },
     // Reported at the module specifier, so a statement that spans lines is
     // reported on the specifier's line
     {

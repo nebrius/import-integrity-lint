@@ -1,12 +1,7 @@
 import { isUrlSpecifier } from '../../util/code.js';
 import { exitWithInternalError } from '../../util/error.js';
 import { isListedDependency } from '../../util/files.js';
-import {
-  createRule,
-  getESMInfo,
-  getLocFromRange,
-  isTypeOnly,
-} from '../util.js';
+import { createReporter, createRule, getESMInfo, isTypeOnly } from '../util.js';
 
 export const noUnlistedDependencies = createRule({
   name: 'no-unlisted-dependencies',
@@ -26,6 +21,7 @@ export const noUnlistedDependencies = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -89,9 +85,9 @@ export const noUnlistedDependencies = createRule({
         continue;
       }
 
-      context.report({
+      report({
         messageId: 'unlistedDependency',
-        loc: getLocFromRange(context, statement.moduleSpecifierNodeRange),
+        range: statement.moduleSpecifierNodeRange,
         data: {
           specifier: statement.moduleSpecifier,
         },

@@ -3,7 +3,7 @@ import {
   hasSpecifierPrefix,
   isNodeBuiltinSpecifier,
 } from '../../util/code.js';
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 export const requireNodePrefix = createRule({
   name: 'require-node-prefix',
@@ -23,6 +23,7 @@ export const requireNodePrefix = createRule({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -55,8 +56,8 @@ export const requireNodePrefix = createRule({
         !hasSpecifierPrefix(moduleSpecifier)
       ) {
         const { moduleSpecifierNodeRange } = importEntry;
-        context.report({
-          loc: getLocFromRange(context, moduleSpecifierNodeRange),
+        report({
+          range: moduleSpecifierNodeRange,
           messageId: 'missingNodePrefix',
           fix(fixer) {
             // The specifier is recorded without its quotes or a query hint

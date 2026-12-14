@@ -1,7 +1,7 @@
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
-import { createRule, getESMInfo, getLocFromRange } from '../util.js';
+import { createReporter, createRule, getESMInfo } from '../util.js';
 
 // A provider is written as its prefix without the colon, so a value with one
 // (`node:`) fails validation instead of never matching
@@ -31,6 +31,7 @@ export const noBuiltinModules = createRule<[Options], 'noBuiltinModules'>({
   },
   create(context) {
     const esmInfo = getESMInfo(context);
+    const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
@@ -60,8 +61,8 @@ export const noBuiltinModules = createRule<[Options], 'noBuiltinModules'>({
         importEntry.resolvedModuleType === 'builtin' &&
         !allowedProviders.includes(importEntry.builtinProvider)
       ) {
-        context.report({
-          loc: getLocFromRange(context, importEntry.moduleSpecifierNodeRange),
+        report({
+          range: importEntry.moduleSpecifierNodeRange,
           messageId: 'noBuiltinModules',
           data: {
             specifier: importEntry.moduleSpecifier,
