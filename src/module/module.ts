@@ -23,6 +23,7 @@ import { computeAnalyzedInfo } from './computeAnalyzedInfo.js';
 import {
   computeBaseInfo,
   computeFileDetails,
+  copyRanges,
   getFileChange,
 } from './computeBaseInfo.js';
 import { computeRepoInfo } from './computeRepoInfo.js';
@@ -448,9 +449,9 @@ export function updateCacheFromFileSystem({
 // Statements that moved without changing keep their resolved and analyzed
 // entries, which take the fresh ranges from the base entries. This must happen
 // in place: phase 3 wires entries together by object reference
-// (`importedBy[i].importEntry`, `rootExportEntry`), and rules correlate entries
-// across files by identity, so replacing the objects would strand every
-// reference on a stale copy.
+// (`importedBy[i].importEntry`, `rootExportEntry`, `indirectExportOf`), and
+// rules correlate entries across files by identity, so replacing the objects
+// would strand every reference on a stale copy.
 //
 // The statements are identical apart from ranges, and phase 2 keeps every base
 // entry (see computeResolvedInfo), so the three arrays are index-aligned here.
@@ -481,8 +482,8 @@ function refreshRanges(
     'barrelReexports',
   ] as const) {
     for (let i = 0; i < baseFileInfo[key].length; i++) {
-      Object.assign(resolvedFileInfo[key][i], baseFileInfo[key][i]);
-      Object.assign(analyzedFileInfo[key][i], baseFileInfo[key][i]);
+      copyRanges(baseFileInfo[key][i], resolvedFileInfo[key][i]);
+      copyRanges(baseFileInfo[key][i], analyzedFileInfo[key][i]);
     }
   }
 }

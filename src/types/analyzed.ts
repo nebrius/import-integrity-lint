@@ -205,7 +205,36 @@ export type AnalyzedSideEffectImport = ResolvedSideEffectImport;
 
 /* Exports */
 
-export type AnalyzedExport = ResolvedExport & AnalyzedExportBase;
+// An indirect export's alias is how phase 3 finds its import, and the analyzed
+// export has the import itself, as indirectExportOf
+export type AnalyzedExport = Omit<ResolvedExport, 'indirectExportOfAlias'> &
+  AnalyzedExportBase & {
+    /**
+     * On an export of an imported name, which the ECMAScript spec calls an
+     * indirect export, the entry of that import in the same file:
+     *
+     * ```
+     * import { z } from 'zod';
+     * import * as ns from './ns';
+     * export { z, ns };
+     * ```
+     *
+     * Here `z` has its `singleImports` entry and `ns` its `barrelImports`
+     * entry. Absent on every other export, including `export default z`,
+     * which exports a new binding that holds the value
+     * (`export { z as default }` is linked). Such an export is the file's own
+     * export, so an import of it in another file has this file as its root
+     * and goes no further. Follow this property to see where the name comes
+     * from. A namespace import, which names a module and nothing in it, has
+     * only `resolvedModuleType`. A single import's `rootModuleType` follows
+     * first party re-exports to where the name is defined, or to another
+     * file's export of an imported name, where the path stops. That export's
+     * `indirectExportOf` is the next step, and two files can each export a
+     * name imported from the other, so a loop over these steps has to stop at
+     * an entry it has seen.
+     */
+    indirectExportOf?: AnalyzedSingleImport | AnalyzedBarrelImport;
+  };
 
 /* Reexports */
 

@@ -249,6 +249,26 @@ export type BaseExport = BaseESMStatement &
      * ```
      */
     isTypeExport: boolean;
+
+    /**
+     * On an export of an imported name, which the ECMAScript spec calls an
+     * indirect export, the alias the import gives the name: `z` in
+     *
+     * ```
+     * import { z } from 'zod';
+     * export { z };
+     * ```
+     *
+     * and `b` in `import { z as b } from 'zod'; export { b as c };`. Absent on
+     * every other export, including `export default z`, which exports a new
+     * binding that holds the value, as `export default z + 1` would.
+     * `export { z as default }` passes the imported name on as the default.
+     *
+     * Only phases 1 and 2 have this. Phase 3 uses it to find the import, gives
+     * the analyzed export the import's entry as `indirectExportOf`, and leaves
+     * this out, so rules never see it.
+     */
+    indirectExportOfAlias?: string;
   };
 
 /* Reexports */

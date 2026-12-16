@@ -512,6 +512,64 @@ it('Preserves entry identity and refreshes cross-file ranges on a range-only upd
   ]);
 });
 
+describe('An export of an imported name in the editor', () => {
+  it('Keeps its link to the live import entry on a range-only update', () => {
+    initializePackage(packageSettings);
+    const contents = `import type { One } from './a';\nexport type { One };\n`;
+    expect(
+      updateCacheForFile({
+        filePath: FILE_B,
+        fileContents: contents,
+        packageSettings,
+      })
+    ).toBe(true);
+    const importEntry = getCodeFile(FILE_B).singleImports[0];
+    expect(getCodeFile(FILE_B).exports[0].indirectExportOf).toBe(importEntry);
+    const [start, end] = importEntry.statementNodeRange;
+
+    expect(
+      updateCacheForFile({
+        filePath: FILE_B,
+        fileContents: `\n\n${contents}`,
+        packageSettings,
+      })
+    ).toBe(false);
+    const exportEntry = getCodeFile(FILE_B).exports[0];
+    expect(exportEntry.indirectExportOf).toBe(importEntry);
+    expect(exportEntry.indirectExportOf?.statementNodeRange).toEqual([
+      start + 2,
+      end + 2,
+    ]);
+    // The update copies only ranges, so the alias that only phases 1 and 2
+    // have stays off the analyzed export
+    expect(exportEntry).not.toHaveProperty('indirectExportOfAlias');
+  });
+
+  // The export's count, name and kind don't change, so only the alias it
+  // gains tells the edit apart from one that moves statements
+  it('Gains its link when an export of a local becomes one of an import', () => {
+    initializePackage(packageSettings);
+    updateCacheForFile({
+      filePath: FILE_B,
+      fileContents: `import type { One } from './a';\nexport type Bar = One;\n`,
+      packageSettings,
+    });
+    expect(getCodeFile(FILE_B).exports[0].indirectExportOf).toBeUndefined();
+
+    expect(
+      updateCacheForFile({
+        filePath: FILE_B,
+        fileContents: `import type { One } from './a';\nexport type { One as Bar };\n`,
+        packageSettings,
+      })
+    ).toBe(true);
+    const fileDetails = getCodeFile(FILE_B);
+    expect(fileDetails.exports[0].indirectExportOf).toBe(
+      fileDetails.singleImports[0]
+    );
+  });
+});
+
 // Every import statement gets an entry in every phase, even ones that can't be
 // resolved: an empty specifier (the normal editor state after auto-closed
 // quotes) and a dynamic import with a non-literal specifier. Base, resolved,

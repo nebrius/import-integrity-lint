@@ -11,6 +11,25 @@ import type {
 import type { ResolvedPackageInfo } from '../types/resolved.js';
 import { exitWithInternalError } from '../util/error.js';
 
+// A file's single and namespace imports by alias. A valid module binds each
+// alias once. The parser checks no duplicate bindings, so a file that isn't one
+// can bind an alias twice, and the first import keeps it.
+function getImportsByAlias(fileInfo: AnalyzedCodeFileDetails) {
+  const importsByAlias = new Map<
+    string,
+    AnalyzedSingleImport | AnalyzedBarrelImport
+  >();
+  for (const importEntry of [
+    ...fileInfo.singleImports,
+    ...fileInfo.barrelImports,
+  ]) {
+    if (!importsByAlias.has(importEntry.importAlias)) {
+      importsByAlias.set(importEntry.importAlias, importEntry);
+    }
+  }
+  return importsByAlias;
+}
+
 export function computeAnalyzedInfo(
   resolvedPackageInfo: ResolvedPackageInfo
 ): AnalyzedPackageInfo {
@@ -51,15 +70,6 @@ export function computeAnalyzedInfo(
       barrelReexports: [],
     };
     analyzedPackageInfo.files.set(filePath, analyzedFileInfo);
-
-    for (const exportDetails of fileDetails.exports) {
-      analyzedFileInfo.exports.push({
-        ...exportDetails,
-        importedBy: [],
-        barrelImportedBy: [],
-        externallyImportedBy: [],
-      });
-    }
 
     for (const reexportDetails of fileDetails.singleReexports) {
       analyzedFileInfo.singleReexports.push({
@@ -120,6 +130,37 @@ export function computeAnalyzedInfo(
       analyzedFileInfo.sideEffectImports.push({
         ...importDetails,
       });
+    }
+
+    // Exports come after the imports, so that an export of an imported name can
+    // link to the import's analyzed entry, which carries how it resolved.
+    // Phase 1 named that import by its alias, which is only for finding it, so
+    // the analyzed export, which rules read, leaves it out
+    let importsByAlias: ReturnType<typeof getImportsByAlias> | undefined;
+    for (const {
+      indirectExportOfAlias: alias,
+      ...exportDetails
+    } of fileDetails.exports) {
+      const analyzedExport: AnalyzedExport = {
+        ...exportDetails,
+        importedBy: [],
+        barrelImportedBy: [],
+        externallyImportedBy: [],
+      };
+      if (alias !== undefined) {
+        importsByAlias ??= getImportsByAlias(analyzedFileInfo);
+        const indirectExportOf = importsByAlias.get(alias);
+        // Phase 1 records an alias only for an import it also records
+        /* istanbul ignore if */
+        if (!indirectExportOf) {
+          exitWithInternalError(
+            `Export ${exportDetails.exportName} names no import of ${alias}`,
+            { filePath, range: exportDetails.statementNodeRange }
+          );
+        }
+        analyzedExport.indirectExportOf = indirectExportOf;
+      }
+      analyzedFileInfo.exports.push(analyzedExport);
     }
   }
 

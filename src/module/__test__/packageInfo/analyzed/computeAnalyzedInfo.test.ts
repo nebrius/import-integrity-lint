@@ -2227,3 +2227,150 @@ describe('A JavaScript module with a sibling declaration', () => {
     expect(entry.rootModulePath).toBe(JS);
   });
 });
+
+// An export of an imported name is an export of its file, which the ECMAScript
+// spec calls an indirect export, and its indirectExportOf is the import's entry
+describe('An export of an imported name', () => {
+  const DIR = join(import.meta.dirname, 'project', 'indirect-exports');
+  const HELPER = join(DIR, 'helper.ts');
+  const BARREL = join(DIR, 'barrel.ts');
+
+  function analyze(sources: Record<string, string>) {
+    const baseInfo: BasePackageInfo = {
+      files: new Map(),
+      packageName: 'indirect-exports',
+      packageRootDir: DIR,
+      fixedAliases: {},
+      wildcardAliases: {},
+      availableThirdPartyDependencies: new Map([[DIR, ['zod']]]),
+    };
+    for (const [file, fileContents] of Object.entries({
+      'helper.ts': `export const helper = 1;\nexport const other = 2;`,
+      'barrel.ts': [
+        `import { helper as h } from './helper';`,
+        `import { z } from 'zod';`,
+        `import * as ns from './helper';`,
+        `import * as zodNs from 'zod';`,
+        `export { h as renamed, z, ns, zodNs };`,
+      ].join('\n'),
+      ...sources,
+    })) {
+      setFileDetails(
+        {
+          filePath: join(DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const info = computeAnalyzedInfo(computeResolvedInfo(baseInfo));
+
+    function codeFile(file: string) {
+      const fileDetails = info.files.get(join(DIR, file));
+      if (fileDetails?.fileType !== 'code') {
+        throw new Error(`${file} should be a code file`);
+      }
+      return fileDetails;
+    }
+    function find<T>(entries: T[], matches: (entry: T) => boolean) {
+      const entry = entries.find(matches);
+      if (!entry) {
+        throw new Error('No such entry');
+      }
+      return entry;
+    }
+    return {
+      importOf: (file: string, alias: string) =>
+        find(codeFile(file).singleImports, (i) => i.importAlias === alias),
+      barrelImportOf: (file: string, alias: string) =>
+        find(codeFile(file).barrelImports, (i) => i.importAlias === alias),
+      exportOf: (file: string, name: string) =>
+        find(codeFile(file).exports, (e) => e.exportName === name),
+    };
+  }
+
+  it("links each export to its file's own analyzed import entry", () => {
+    const { importOf, barrelImportOf, exportOf } = analyze({});
+    expect(exportOf('barrel.ts', 'renamed').indirectExportOf).toBe(
+      importOf('barrel.ts', 'h')
+    );
+    expect(exportOf('barrel.ts', 'z').indirectExportOf).toBe(
+      importOf('barrel.ts', 'z')
+    );
+    expect(exportOf('barrel.ts', 'ns').indirectExportOf).toBe(
+      barrelImportOf('barrel.ts', 'ns')
+    );
+    expect(exportOf('barrel.ts', 'zodNs').indirectExportOf).toBe(
+      barrelImportOf('barrel.ts', 'zodNs')
+    );
+  });
+
+  // Phase 3 finds the import by the alias phase 1 recorded, and rules read the
+  // import's entry instead
+  it('leaves the alias off the analyzed export', () => {
+    const { exportOf } = analyze({});
+    for (const name of ['renamed', 'z', 'ns', 'zodNs']) {
+      expect(exportOf('barrel.ts', name)).not.toHaveProperty(
+        'indirectExportOfAlias'
+      );
+    }
+  });
+
+  // A single import's root follows first party re-exports to where the name
+  // is defined, and a namespace import has only the module it names
+  it('says where the exported name comes from', () => {
+    const { exportOf } = analyze({});
+    const renamed = exportOf('barrel.ts', 'renamed').indirectExportOf;
+    expect(renamed?.type === 'singleImport' && renamed.rootModulePath).toBe(
+      HELPER
+    );
+    const z = exportOf('barrel.ts', 'z').indirectExportOf;
+    expect(z?.type === 'singleImport' && z.rootModuleType).toBe('thirdParty');
+    const zodNs = exportOf('barrel.ts', 'zodNs').indirectExportOf;
+    expect(zodNs?.type).toBe('barrelImport');
+    expect(zodNs?.resolvedModuleType).toBe('thirdParty');
+  });
+
+  it('stays an export of its file, where an import of it in another file stops', () => {
+    const { importOf, exportOf } = analyze({
+      'consumer.ts': `import { renamed } from './barrel';`,
+    });
+    const consumerImport = importOf('consumer.ts', 'renamed');
+    expect(consumerImport.rootModulePath).toBe(BARREL);
+    expect(consumerImport.rootExportEntry).toBe(
+      exportOf('barrel.ts', 'renamed')
+    );
+    expect(
+      exportOf('helper.ts', 'helper').importedBy.map(({ filePath }) => filePath)
+    ).toEqual([BARREL]);
+  });
+
+  // That import is recorded as a side effect import, so there is no entry to
+  // link to
+  it('links nothing for an export of a source phase import', () => {
+    const { exportOf } = analyze({
+      'source.ts': `import source m from './m.wasm';\nexport { m };`,
+    });
+    const entry = exportOf('source.ts', 'm');
+    expect(entry).not.toHaveProperty('indirectExportOf');
+    expect(entry).not.toHaveProperty('indirectExportOfAlias');
+  });
+
+  // Two imports that bind one name make no valid module, which the parser
+  // doesn't check
+  it('links the first of two imports that bind the exported name', () => {
+    const { exportOf, importOf } = analyze({
+      'duplicate.ts': [
+        `import { a } from './helper';`,
+        `import { a } from './other';`,
+        `export { a };`,
+      ].join('\n'),
+    });
+    expect(exportOf('duplicate.ts', 'a').indirectExportOf).toBe(
+      importOf('duplicate.ts', 'a')
+    );
+    expect(importOf('duplicate.ts', 'a').moduleSpecifier).toBe('./helper');
+  });
+});

@@ -20,6 +20,39 @@ In monorepos, `packageSettings` may come from a package-local Import Integrity c
 
 See the TypeScript types for full details, which are reasonably well commented.
 
+A file can export a name it imports, as in `import { z } from 'zod'; export { z };`, which the ECMAScript spec calls an indirect export. Such an export is an entry in `exports`, like any other export of the file, and an import of it from another file leads to this file and no further. Its `indirectExportOf` is the entry of the import in the same file, and no other export has one. That includes `export default d` of an imported `d`, which exports a new binding that holds the value, as `export default d + 1` would, so it is a plain export. `export { d as default }` passes on the imported name as the default export, and is linked.
+
+To see where the name comes from, follow `indirectExportOf`. A namespace import (`import * as ns from 'zod'; export { ns };`) names a module and nothing in it, so it has only `resolvedModuleType`. A single import has `rootModuleType`, which follows first party re-exports to where the name is defined, or to another file's export of an imported name, where the path stops. That export's own `indirectExportOf` is the next step. Two files can each export a name imported from the other, so a loop that follows these steps stops at an entry it has seen:
+
+```js
+// The module type a name comes from, for an export of an imported name, or
+// undefined for any other export
+function getOriginModuleType(exportEntry) {
+  const seen = new Set();
+  let source = exportEntry.indirectExportOf;
+  while (source && !seen.has(source)) {
+    seen.add(source);
+    if (source.type === 'barrelImport') {
+      return source.resolvedModuleType;
+    }
+    const next = source.rootExportEntry?.indirectExportOf;
+    if (!next) {
+      return source.rootModuleType;
+    }
+    source = next;
+  }
+  return undefined;
+}
+
+for (const exportEntry of fileInfo.exports) {
+  if (getOriginModuleType(exportEntry) === 'thirdParty') {
+    // This export passes on a name from a third party package
+  }
+}
+```
+
+A re-export is an `export` statement with a `from` clause, such as `export { z } from 'zod'`, and is an entry in `singleReexports` or `barrelReexports`.
+
 Each ESM entry includes up to three AST node ranges. A range is the start and end string indices of the node in the original source code. Report at the range your problem is about:
 
 - `statementNodeRange`, on every entry, covers the whole statement. Use it for a problem with the statement's own form, such as an `export *` with no name in an entry point.

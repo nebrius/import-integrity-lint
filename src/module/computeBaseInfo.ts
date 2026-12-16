@@ -150,10 +150,32 @@ const RANGE_KEYS = new Set([
   'symbolNodeRange',
 ]);
 
+// Gives an entry the positions of another entry for the same statement, which
+// is all that differs between them when a change moves statements and nothing
+// else. Any other property stays as it is, so one that only an earlier phase
+// has, such as an indirect export's alias, isn't copied onto a later one.
+export function copyRanges(from: BaseESMStatement, to: BaseESMStatement) {
+  for (const key of RANGE_KEYS) {
+    if (key in from) {
+      (to as Record<string, unknown>)[key] = (from as Record<string, unknown>)[
+        key
+      ];
+    }
+  }
+}
+
 function hasEsmEntryChanged<T extends BaseESMStatement>(
   previous: T,
   updated: T
 ) {
+  // A property can be on one entry and not the other, and the loop below only
+  // sees the previous entry's. The alias of an indirect export appears when an
+  // export of a local becomes an export of an import under the same name, and
+  // `moduleSpecifierQuery` when a specifier gains a query hint (`'./a?raw'`).
+  // The range refresh copies only ranges, so either one has to rebuild
+  if (Object.keys(previous).length !== Object.keys(updated).length) {
+    return true;
+  }
   for (const key of Object.keys(previous)) {
     if (RANGE_KEYS.has(key)) {
       continue;
@@ -467,9 +489,9 @@ export function computeFileDetails({
     )
   );
 
-  // The range of the top-level statement holding a position. Export statements
-  // are always top level
-  function getTopLevelStatementRange(position: number): [number, number] {
+  // The top-level statement holding a position. Export statements are always
+  // top level
+  function getTopLevelStatement(position: number) {
     const statement = result.program.body.find(
       (node) => node.start <= position && position < node.end
     );
@@ -480,7 +502,49 @@ export function computeFileDetails({
         range: [position, position],
       });
     }
-    return [statement.start, statement.end];
+    return statement;
+  }
+
+  // The alias of the import that an export of an imported name exports: the
+  // local name in its export specifier. The parser gives such an export the
+  // import's module and imported name, and not this, which alone tells two
+  // aliases of one imported name apart (`import { z as a, z as b }`).
+  //
+  // The parser matches an export to an import by local name alone, so it also
+  // names an import for a declaration that shares a name with one, such as
+  // `export const foo` or `export default function foo() {}` beside
+  // `import { foo }`. That export is written as a declaration, with no
+  // specifier, so it stays a plain export. Beside a type import it is a valid
+  // TypeScript module, since a type and a value of one name don't conflict.
+  //
+  // A specifier is linked whatever else the name is. So `export { Button }`
+  // beside `import type { Button }` and a local `function Button` is linked to
+  // the type import, though it exports the local value too. Telling the two
+  // apart would take the file's local declarations, which aren't tracked.
+  function getIndirectExportAlias(
+    statement: ReturnType<typeof getTopLevelStatement>,
+    position: number
+  ) {
+    const specifier =
+      statement.type === 'ExportNamedDeclaration'
+        ? statement.specifiers.find(
+            (node) => node.start <= position && position < node.end
+          )
+        : undefined;
+    if (!specifier) {
+      return undefined;
+    }
+    // A string names an export only with a `from` clause, and the parser
+    // rejects one as a local name
+    const { local } = specifier;
+    /* istanbul ignore if */
+    if (local.type === 'Literal') {
+      exitWithInternalError('An export of an import has a string local name', {
+        filePath,
+        range: [specifier.start, specifier.end],
+      });
+    }
+    return local.name;
   }
 
   for (const exportEntry of result.module.staticExports) {
@@ -488,8 +552,11 @@ export function computeFileDetails({
       const isExportOfImport =
         entry.moduleRequest !== null &&
         importSpecifierStarts.has(entry.moduleRequest.start);
-      const statementNodeRange: [number, number] = isExportOfImport
-        ? getTopLevelStatementRange(entry.start)
+      const exportOfImportStatement = isExportOfImport
+        ? getTopLevelStatement(entry.start)
+        : undefined;
+      const statementNodeRange: [number, number] = exportOfImportStatement
+        ? [exportOfImportStatement.start, exportOfImportStatement.end]
         : [exportEntry.start, exportEntry.end];
       // An exported import's entry spans its specifier in the export statement
       // (`fs`, or `a as b`), but its imported name points into the import
@@ -569,6 +636,20 @@ export function computeFileDetails({
         if (!exportName) {
           exitWithInternalError(`exportName is undefined`);
         }
+        // Only an export that passes on an imported binding itself is linked,
+        // which is an export specifier. `export default <expression>` exports
+        // the value of its expression in a new binding, and whether that value
+        // is the import's can't be read from the expression's form:
+        // `Object.assign(d, {})` returns `d` itself, and `(d)` is `d`, though
+        // neither is written as a bare name. So a default export is never
+        // linked, `export default d` included, and `export { d as default }`
+        // is the way to pass on an import as the default. An export of a
+        // source phase import names no import entry to link to either, since
+        // that import is recorded as a side effect import.
+        const indirectExportOfAlias =
+          exportOfImportStatement && entry.importName.kind !== 'Source'
+            ? getIndirectExportAlias(exportOfImportStatement, entry.start)
+            : undefined;
         fileDetails.exports.push({
           type: 'export',
           exportName,
@@ -577,6 +658,7 @@ export function computeFileDetails({
           isTypeExport: entry.isType,
           statementNodeRange,
           symbolNodeRange: getSymbolNodeRange(namesRange, statementNodeRange),
+          ...(indirectExportOfAlias !== undefined && { indirectExportOfAlias }),
         });
       }
     }

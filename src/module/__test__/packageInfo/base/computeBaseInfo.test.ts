@@ -751,6 +751,7 @@ it('Records an exported import as an import and an export of this file', () => {
           isEntryPoint: false,
           isExternallyImported: false,
           isTypeExport: false,
+          indirectExportOfAlias: 'd',
         },
         {
           type: 'export',
@@ -758,6 +759,7 @@ it('Records an exported import as an import and an export of this file', () => {
           isEntryPoint: false,
           isExternallyImported: false,
           isTypeExport: false,
+          indirectExportOfAlias: 'b',
         },
         {
           type: 'export',
@@ -765,6 +767,7 @@ it('Records an exported import as an import and an export of this file', () => {
           isEntryPoint: false,
           isExternallyImported: false,
           isTypeExport: false,
+          indirectExportOfAlias: 'ns',
         },
         {
           type: 'export',
@@ -772,10 +775,107 @@ it('Records an exported import as an import and an export of this file', () => {
           isEntryPoint: false,
           isExternallyImported: false,
           isTypeExport: true,
+          indirectExportOfAlias: 'T',
         },
       ],
     })
   );
+});
+
+// The parser gives an export of an imported name the import's module and
+// imported name, so only the export's own specifier says which alias it is
+it('Records which alias each export of one imported name exports', () => {
+  const details = computeFileDetails({
+    filePath: NEW_FILE_PATH,
+    fileContents: `import { z as a, z as b } from './a';\nexport { b as first, a as second };\n`,
+    getEntryPointSpecifier: () => undefined,
+    isExternallyImportedCheck: () => false,
+  });
+  if (details.fileType !== 'code') {
+    throw new Error('Expected code');
+  }
+  expect(
+    details.exports.map(({ exportName, indirectExportOfAlias }) => [
+      exportName,
+      indirectExportOfAlias,
+    ])
+  ).toEqual([
+    ['first', 'b'],
+    ['second', 'a'],
+  ]);
+});
+
+it.each([
+  // The way to pass on an imported name as the default export, where
+  // `export default d` is a plain export
+  [
+    'an imported name exported as the default',
+    `import d from './a';\nexport { d as default };\n`,
+    [['default', 'd']],
+  ],
+  // A specifier is linked to the import whatever else the name is, here a
+  // local value too, since the file's local declarations aren't tracked
+  [
+    'a name that is both an imported type and a local value',
+    `import type { Button } from './types';\nfunction Button(props: Button) {}\nexport { Button };\n`,
+    [['Button', 'Button']],
+  ],
+])('Records the alias for %s', (_description, fileContents, expected) => {
+  const details = computeFileDetails({
+    filePath: NEW_FILE_PATH,
+    fileContents,
+    getEntryPointSpecifier: () => undefined,
+    isExternallyImportedCheck: () => false,
+  });
+  if (details.fileType !== 'code') {
+    throw new Error('Expected code');
+  }
+  expect(
+    details.exports.map(({ exportName, indirectExportOfAlias }) => [
+      exportName,
+      indirectExportOfAlias,
+    ])
+  ).toEqual(expected);
+});
+
+it.each([
+  [
+    'a default export of an imported name',
+    `import d from './a';\nexport default d;\n`,
+  ],
+  ['an export of a declaration', `export const x = 1;\n`],
+  ['a re-export', `export { x } from './a';\n`],
+  [
+    'an export of a source phase import, which is recorded as a side effect import',
+    `import source m from './m.wasm';\nexport { m };\n`,
+  ],
+  [
+    'an export of a declaration whose name is also imported, which is no valid module',
+    `import { foo } from './a';\nexport const foo = 1;\n`,
+  ],
+  [
+    'a default export of a function whose name is also an imported type',
+    `import type { Button } from './types';\nexport default function Button(props: Button) {}\n`,
+  ],
+  [
+    'a default export of a class whose name is also an imported type',
+    `import type { Button } from './types';\nexport default class Button {}\n`,
+  ],
+])('Records no alias for %s', (_description, fileContents) => {
+  const details = computeFileDetails({
+    filePath: NEW_FILE_PATH,
+    fileContents,
+    getEntryPointSpecifier: () => undefined,
+    isExternallyImportedCheck: () => false,
+  });
+  if (details.fileType !== 'code') {
+    throw new Error('Expected code');
+  }
+  const entries = [...details.exports, ...details.singleReexports];
+  expect(entries.length).toBeGreaterThan(0);
+  for (const entry of entries) {
+    expect(entry).not.toHaveProperty('indirectExportOfAlias');
+  }
 });
 
 // Each export carries its own export statement, and its specifier there, so
@@ -1067,6 +1167,24 @@ describe('getFileChange', () => {
       name: 'an added export',
       previous: CODE,
       updated: read(`import { a1 } from './a';\nexport const x = 1;`),
+      expected: 'statements',
+    },
+    {
+      name: 'an export of a local that becomes an export of an import',
+      previous: read(`import { foo } from './a';\nexport const bar = foo;`),
+      updated: read(`import { foo } from './a';\nexport { foo as bar };`),
+      expected: 'statements',
+    },
+    {
+      name: 'an export of an import that becomes an export of a local',
+      previous: read(`import { foo } from './a';\nexport { foo as bar };`),
+      updated: read(`import { foo } from './a';\nexport const bar = foo;`),
+      expected: 'statements',
+    },
+    {
+      name: 'an import that gains a query hint',
+      previous: CODE,
+      updated: read(`import { a1 } from './a?raw';`),
       expected: 'statements',
     },
     {

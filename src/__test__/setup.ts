@@ -245,7 +245,8 @@ expect.extend({
     }
 
     // Every cross-reference in analyzed info (an origin in importedBy /
-    // barrelImportedBy / externallyImportedBy, or a rootExportEntry) points at
+    // barrelImportedBy / externallyImportedBy, a rootExportEntry, or an
+    // export's indirectExportOf) points at
     // a live entry in another file, which itself holds ranges and more
     // cross-references. Replace each with a shallow copy stripped of ranges
     // and of its own cross-references, so expectations stay one level deep
@@ -254,6 +255,7 @@ expect.extend({
     function stripReference<T extends object>(reference: T): T {
       const copy = stripRanges(reference) as Record<string, unknown>;
       delete copy.rootExportEntry;
+      delete copy.indirectExportOf;
       delete copy.importedBy;
       delete copy.barrelImportedBy;
       delete copy.externallyImportedBy;
@@ -290,6 +292,9 @@ expect.extend({
         }
         if ('rootExportEntry' in entry && entry.rootExportEntry) {
           entry.rootExportEntry = stripReference(entry.rootExportEntry);
+        }
+        if ('indirectExportOf' in entry && entry.indirectExportOf) {
+          entry.indirectExportOf = stripReference(entry.indirectExportOf);
         }
       }
     }

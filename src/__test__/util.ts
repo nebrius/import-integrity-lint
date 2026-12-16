@@ -116,6 +116,7 @@ type StrippedOrigin<T> = DistributiveOmit<
   T,
   | RangeKey
   | 'rootExportEntry'
+  | 'indirectExportOf'
   | 'importedBy'
   | 'barrelImportedBy'
   | 'externallyImportedBy'
@@ -130,7 +131,11 @@ type StrippedAnyOrigin =
 
 type StrippedAnalyzedExport = DistributiveOmit<
   AnalyzedExport,
-  RangeKey | 'importedBy' | 'barrelImportedBy' | 'externallyImportedBy'
+  | RangeKey
+  | 'indirectExportOf'
+  | 'importedBy'
+  | 'barrelImportedBy'
+  | 'externallyImportedBy'
 >;
 type StrippedAnalyzedBarrelReexport = DistributiveOmit<
   AnalyzedBarrelReexport,
@@ -165,8 +170,14 @@ export type StrippedAnalyzedFileDetails = StrippedFileDetails<
   AnalyzedSideEffectImport,
   DistributiveOmit<
     AnalyzedExport,
-    'importedBy' | 'barrelImportedBy' | 'externallyImportedBy'
+    | 'indirectExportOf'
+    | 'importedBy'
+    | 'barrelImportedBy'
+    | 'externallyImportedBy'
   > & {
+    indirectExportOf?:
+      | StrippedOrigin<AnalyzedSingleImport>
+      | StrippedOrigin<AnalyzedBarrelImport>;
     importedBy?: StrippedImportedBy;
     barrelImportedBy?: StrippedBarrelImportedBy;
     externallyImportedBy?: StrippedExternallyImportedBy;
