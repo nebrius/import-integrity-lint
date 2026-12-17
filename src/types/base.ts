@@ -222,6 +222,18 @@ export type BaseExport = BaseESMStatement &
      * ```
      * export const foo = 10;
      * ```
+     *
+     * A file has one export of a name, with two exceptions. Declarations that
+     * TypeScript merges, such as a function's overloads or two interfaces of
+     * one name, are one export, at the last of them. A name with a value and a
+     * type declaration, such as
+     *
+     * ```
+     * export const User = z.object({});
+     * export type User = z.infer<typeof User>;
+     * ```
+     *
+     * has an export of each kind, told apart by `isTypeExport`.
      */
     exportName: string; // Default exports are represented by the string "default"
 
@@ -242,11 +254,17 @@ export type BaseExport = BaseESMStatement &
     isExternallyImported: boolean;
 
     /**
-     * If true, then this is a TypeScript type import, e.g.
+     * If true, then this is a TypeScript type export, e.g.
      *
      * ```
      * export type Foo = 10;
      * ```
+     *
+     * This is the parser's flag. It is also true for a declaration exported
+     * under the name of a type import, such as `export function Config() {}`
+     * beside `import type { Config } from './types'`, since the parser matches
+     * an export to an import by local name, and marks the export a type when
+     * the import is one.
      */
     isTypeExport: boolean;
 

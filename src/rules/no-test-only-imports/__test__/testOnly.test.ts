@@ -246,6 +246,26 @@ export const a2 = 10;
         },
       },
     },
+    // a3 is only imported by __test__/a-test.ts. Declared as both a value and
+    // a type, it is an export of each kind: the type is exempt, and the value
+    // is reported
+    {
+      code: `export const a1 = 10;
+export const a2 = 10;
+export const a3 = 10;
+export type a3 = number;
+`,
+      filename: FILE_A,
+      errors: [
+        { messageId: 'noTestOnlyImports', line: 3, column: 14, endColumn: 16 },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // __custom_test__ is NOT in testFilePatterns, so c-test.ts is a prod file
     // and its exports only being used by test files is an error
     {

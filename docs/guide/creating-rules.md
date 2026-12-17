@@ -51,6 +51,8 @@ for (const exportEntry of fileInfo.exports) {
 }
 ```
 
+A file has one entry in `exports` for each name it exports, with one exception. A name with a value and a type declaration, such as `export const User = z.object({})` beside `export type User = z.infer<typeof User>`, has an entry for each, told apart by `isTypeExport`. An import of the name reaches both, and `import()` reaches only the value.
+
 A re-export is an `export` statement with a `from` clause, such as `export { z } from 'zod'`, and is an entry in `singleReexports` or `barrelReexports`.
 
 Each ESM entry includes up to three AST node ranges. A range is the start and end string indices of the node in the original source code. Report at the range your problem is about:

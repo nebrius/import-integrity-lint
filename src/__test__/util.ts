@@ -6,6 +6,7 @@ import type {
   AnalyzedDynamicImport,
   AnalyzedExport,
   AnalyzedOtherFileDetails,
+  AnalyzedPackageInfo,
   AnalyzedSideEffectImport,
   AnalyzedSingleImport,
   AnalyzedSingleReexport,
@@ -215,4 +216,18 @@ export function setFileDetails(
   info: BasePackageInfo
 ) {
   info.files.set(options.filePath, computeFileDetails(options));
+}
+
+/**
+ * A package's entry point files, by the specifier another package imports each
+ * with, read from each code file's `entryPointSpecifier`
+ */
+export function getEntryPoints(info: AnalyzedPackageInfo) {
+  const entryPoints = new Map<string, AnalyzedCodeFileDetails>();
+  for (const [, fileDetails] of info.files) {
+    if (fileDetails.fileType === 'code' && fileDetails.entryPointSpecifier) {
+      entryPoints.set(fileDetails.entryPointSpecifier, fileDetails);
+    }
+  }
+  return entryPoints;
 }

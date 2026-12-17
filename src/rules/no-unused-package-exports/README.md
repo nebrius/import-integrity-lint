@@ -72,6 +72,18 @@ console.log(one.a1);
 
 In this example, `a2` is not actually used, but the rule can't determine that.
 
+An `import('one')` is the exception for types, since the namespace object it gives holds a module's values and none of its types. It doesn't count a type exported where it is declared (`export interface Foo {}`) or with `type` (`export type { Foo }`). See [Types and `import()`](#types-and-import) for the cases this gets wrong.
+
+### Types and `import()`
+
+An `import()` tells an entry point's types from its values by how each export is written, which gets some cases wrong:
+
+- A type exported from a list without `type`, such as `interface Foo {}` with `export { Foo }` or `export default Foo`, still counts as used through an `import()`.
+- An interface that merges with a class of its name, such as `export class Widget {}` beside `export interface Widget {}`, is reported when only an `import()` from another package loads the entry point, though it is part of the class's type. TypeScript requires both to be exported or neither, so the ways out are a disable comment, or renaming or removing the interface.
+- A type named only in a type annotation, such as `let w: import('one').Widget`, isn't counted as used, so it is reported. A type import (`import type { Widget } from 'one'`) is counted. This was already true of an entry point that nothing loads at runtime.
+- A function or other value declared under the name of a type import, such as `export function Config() {}` beside `import type { Config } from './types'`, is treated as a type, so an `import()` doesn't count it.
+- A default export with overloads gets an extra report at its last signature when no other package imports it, and a false one when only an `import()` does. This is a bug in the parser, which flags that signature as a type: [oxc-project/oxc#31574](https://github.com/oxc-project/oxc/issues/31574).
+
 ### Non-named barrel reexports
 
 A bare `export * from` in an entry point file has no resolvable name and is skipped by this rule. More importantly, when an entry point uses a bare barrel reexport, Import Integrity cannot track cross-package imports of the reexported names. For example:

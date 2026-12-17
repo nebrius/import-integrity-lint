@@ -122,6 +122,9 @@ type AnalyzedImportBase =
        *
        * In this case, there is a named export we found, but we can't go any
        * further because there is nothing named, or singular, past this point
+       *
+       * A name with a value and a type declaration has an export of each, and
+       * an import of it by name reaches both. This is the value's.
        */
       rootExportEntry: AnalyzedExport | AnalyzedBarrelReexport;
     };
@@ -154,6 +157,11 @@ type AnalyzedExportBase = {
    * this export, then it is immediately considered an external import and added
    * to this list, instead of tracing through the reexport chain.
    *
+   * An `import()` gives the module's namespace object, which holds its values
+   * and none of its types, so it is not listed on a type export or a type
+   * reexport. In a declaration file, whose type flags can't tell a value from
+   * a type, it is listed on every export.
+   *
    * This list is an empty array of monorepoRootDir is not set by the user.
    */
   externallyImportedBy: Array<{
@@ -175,6 +183,12 @@ type AnalyzedExportBase = {
    * the export it names, a nested `export * as` contributes its whole
    * namespace, and a bare `export *` never forwards `default`. Reexport
    * statements inside the namespace are members too and are recorded here.
+   *
+   * The namespace object an `import()` gives holds the module's values and
+   * none of its types, so an `import()` is not listed on a type export or a
+   * type reexport, or on anything it could reach only through a type reexport.
+   * In a declaration file, whose type flags can't tell a value from a type, it
+   * is listed on every export, as other namespace imports are.
    *
    * This also includes reexports that are entry points, since they are acting
    * like an import for the purposes of this plugin
@@ -273,11 +287,4 @@ export type AnalyzedPackageInfo = Omit<ResolvedPackageInfo, 'files'> & {
    * Mapping of _absolute_ file paths to file details
    */
   files: Map<string, AnalyzedFileDetails>;
-
-  // Note: this data is not computed until phase 4
-  /**
-   * The entry point files for this package that maps from import specifer
-   * (package name + subpath) to file details for quick lookup
-   */
-  packageEntryPointExports: Map<string, AnalyzedCodeFileDetails>;
 };

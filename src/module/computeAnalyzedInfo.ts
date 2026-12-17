@@ -9,6 +9,7 @@ import type {
   AnalyzedSingleReexport,
 } from '../types/analyzed.js';
 import type { ResolvedPackageInfo } from '../types/resolved.js';
+import { isDeclarationFile } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
 
 // A file's single and namespace imports by alias. A valid module binds each
@@ -36,7 +37,6 @@ export function computeAnalyzedInfo(
   const analyzedPackageInfo: AnalyzedPackageInfo = {
     ...resolvedPackageInfo,
     files: new Map(),
-    packageEntryPointExports: new Map(),
   };
 
   // First we initialize each detail with placeholder data, since we need a
@@ -165,9 +165,12 @@ export function computeAnalyzedInfo(
   }
 
   // Now that we have placeholder values for each entry, we're ready to
-  // analyze/traverse the tree. The name index is shared by every traversal in
-  // this run and is filled in lazily, one file at a time, by `lookupName`.
-  const nameIndex: NameIndex = new Map();
+  // analyze/traverse the tree
+  const run: Run = {
+    analyzedPackageInfo,
+    nameIndex: new Map(),
+    runtimeViews: new Map(),
+  };
   for (const [filePath, fileDetails] of analyzedPackageInfo.files) {
     // Nothing to do if this isn't a code file
     if (fileDetails.fileType !== 'code') {
@@ -178,25 +181,13 @@ export function computeAnalyzedInfo(
     // Note: we don't analyze side effect imports, since there is no imported
     // symbol to correlate to an export
     for (const importEntry of fileDetails.singleImports) {
-      analyzeOrigin(
-        { type: 'single', filePath, importEntry },
-        analyzedPackageInfo,
-        nameIndex
-      );
+      analyzeOrigin({ type: 'single', filePath, importEntry }, run);
     }
     for (const importEntry of fileDetails.barrelImports) {
-      analyzeOrigin(
-        { type: 'barrel', filePath, importEntry },
-        analyzedPackageInfo,
-        nameIndex
-      );
+      analyzeOrigin({ type: 'barrel', filePath, importEntry }, run);
     }
     for (const importEntry of fileDetails.dynamicImports) {
-      analyzeOrigin(
-        { type: 'barrel', filePath, importEntry },
-        analyzedPackageInfo,
-        nameIndex
-      );
+      analyzeOrigin({ type: 'barrel', filePath, importEntry }, run);
     }
 
     // Now, treat reexports that are also entry points as an import, so that we
@@ -208,8 +199,7 @@ export function computeAnalyzedInfo(
       }
       analyzeOrigin(
         { type: 'single', filePath, importEntry: reexportEntry },
-        analyzedPackageInfo,
-        nameIndex
+        run
       );
     }
     for (const reexportEntry of fileDetails.barrelReexports) {
@@ -218,21 +208,9 @@ export function computeAnalyzedInfo(
       }
       analyzeOrigin(
         { type: 'barrel', filePath, importEntry: reexportEntry },
-        analyzedPackageInfo,
-        nameIndex
+        run
       );
     }
-  }
-
-  // Populate the list of package entry point exports
-  for (const [, fileDetails] of analyzedPackageInfo.files) {
-    if (fileDetails.fileType !== 'code' || !fileDetails.entryPointSpecifier) {
-      continue;
-    }
-    analyzedPackageInfo.packageEntryPointExports.set(
-      fileDetails.entryPointSpecifier,
-      fileDetails
-    );
   }
 
   return analyzedPackageInfo;
@@ -283,22 +261,31 @@ type Reachable =
   AnalyzedExport | AnalyzedSingleReexport | AnalyzedBarrelReexport;
 
 /**
- * Per-file lookup from export name to the entry that supplies it, filled in
+ * Per-file lookup from export name to the entries that supply it, filled in
  * lazily once per phase-3 run. Only `resolveName` consults it, so origins that
  * never resolve a name (e.g. `import * as` of a module with no reexports)
- * never pay for building it.
+ * never pay for building it. It is keyed on the file details object, so a
+ * runtime view (see `getRuntimeView`) gets an index of its own.
  */
-type NameIndex = Map<AnalyzedCodeFileDetails, Map<string, Reachable>>;
+type NameIndex = Map<AnalyzedCodeFileDetails, Map<string, Reachable[]>>;
 
 /**
- * Everything one top-level traversal needs. The name index is shared by every
- * traversal in the run; the origin and the namespace-visited map belong to
- * this traversal only.
+ * What every traversal of one phase 3 run shares. The name index and the
+ * runtime views are filled in lazily, one file at a time.
  */
-type Context = {
-  origin: Origin;
+type Run = {
   analyzedPackageInfo: AnalyzedPackageInfo;
   nameIndex: NameIndex;
+  /** Each file's runtime view, which the traversals of an `import()` read */
+  runtimeViews: Map<AnalyzedCodeFileDetails, AnalyzedCodeFileDetails>;
+};
+
+/**
+ * Everything one top-level traversal needs: what the run shares, and the
+ * origin and namespace-visited map that belong to this traversal only.
+ */
+type Context = Run & {
+  origin: Origin;
   /**
    * Files whose namespace has already been marked for this origin, mapped to
    * whether that pass included the `default` export. See `markNamespace`.
@@ -321,20 +308,11 @@ type RootInfo =
  * imports, a barrel origin marks the whole namespace it yields. An origin that
  * doesn't point at first party code has nothing to reach.
  */
-function analyzeOrigin(
-  origin: Origin,
-  analyzedPackageInfo: AnalyzedPackageInfo,
-  nameIndex: NameIndex
-) {
+function analyzeOrigin(origin: Origin, run: Run) {
   if (origin.importEntry.resolvedModuleType !== 'firstPartyCode') {
     return;
   }
-  const ctx: Context = {
-    origin,
-    analyzedPackageInfo,
-    nameIndex,
-    namespaceVisited: new Map(),
-  };
+  const ctx: Context = { ...run, origin, namespaceVisited: new Map() };
   if (origin.type === 'single') {
     // Only a single origin has a root, and this is the one place it is written
     const root = resolveName(
@@ -391,33 +369,87 @@ function getCodeFileDetails(
     );
   }
 
-  return fileDetails;
+  // An `import()` gives the module's namespace object, which holds its values
+  // and none of its types, so its traversal reads each file's runtime view
+  if (ctx.origin.importEntry.type !== 'dynamicImport') {
+    return fileDetails;
+  }
+  let runtimeView = ctx.runtimeViews.get(fileDetails);
+  if (!runtimeView) {
+    runtimeView = getRuntimeView(filePath, fileDetails);
+    ctx.runtimeViews.set(fileDetails, runtimeView);
+  }
+  return runtimeView;
 }
 
+/**
+ * The entries of a code file that exist at runtime, which are all an
+ * `import()` can reach: the file without its type exports and type
+ * re-exports, and so without anything that only a type re-export leads to.
+ *
+ * A declaration file comes back whole. The parser flags a value written with
+ * `declare` as a type, and `export declare function` is how tsc writes every
+ * function into a declaration file, so there the flags can't tell a value
+ * from a type.
+ */
+export function getRuntimeView(
+  filePath: string,
+  fileDetails: AnalyzedCodeFileDetails
+): AnalyzedCodeFileDetails {
+  if (isDeclarationFile(filePath)) {
+    return fileDetails;
+  }
+  return {
+    ...fileDetails,
+    exports: fileDetails.exports.filter((entry) => !entry.isTypeExport),
+    singleReexports: fileDetails.singleReexports.filter(
+      (entry) => !entry.isTypeReexport
+    ),
+    barrelReexports: fileDetails.barrelReexports.filter(
+      (entry) => !entry.isTypeReexport
+    ),
+  };
+}
+
+/**
+ * The entries that supply `name` in a file, or `undefined` when none does by
+ * name. The list holds the file's own exports of the name, a value and a type
+ * at most, with the value first, or else the one re-export of it.
+ */
 function lookupName(
   ctx: Context,
   fileDetails: AnalyzedCodeFileDetails,
   name: string
-): Reachable | undefined {
+): Reachable[] | undefined {
   let names = ctx.nameIndex.get(fileDetails);
   if (!names) {
     names = new Map();
     // A module's own exports take precedence over what it reexports, and a
-    // named reexport over an `export *`. Duplicate export names across these
-    // are a SyntaxError, so first-wins only ever matters for invalid modules.
+    // named reexport over an `export *`. A name with a value and a type
+    // declaration has an own export of each, and both supply it. Any other
+    // repeat of a name keeps the first. That is a SyntaxError, except for an
+    // own type export beside a value re-export of the name
+    // (`export type U = 1; export { U } from './b'`), which TypeScript
+    // accepts. There TypeScript resolves the value through the re-export,
+    // but this index holds only the type, so the plugin never follows it.
     for (const entry of fileDetails.exports) {
-      if (!names.has(entry.exportName)) {
-        names.set(entry.exportName, entry);
+      const supplied = names.get(entry.exportName);
+      if (!supplied) {
+        names.set(entry.exportName, [entry]);
+      } else if (entry.isTypeExport) {
+        supplied.push(entry);
+      } else {
+        supplied.unshift(entry);
       }
     }
     for (const entry of fileDetails.singleReexports) {
       if (!names.has(entry.exportName)) {
-        names.set(entry.exportName, entry);
+        names.set(entry.exportName, [entry]);
       }
     }
     for (const entry of fileDetails.barrelReexports) {
       if (entry.exportName !== undefined && !names.has(entry.exportName)) {
-        names.set(entry.exportName, entry);
+        names.set(entry.exportName, [entry]);
       }
     }
     ctx.nameIndex.set(fileDetails, names);
@@ -559,12 +591,17 @@ function searchName(
   visited.add(visitKey);
   const fileDetails = getCodeFileDetails(ctx, currentFile);
 
-  const hit = lookupName(ctx, fileDetails, name);
-  if (hit) {
+  const hits = lookupName(ctx, fileDetails, name);
+  if (hits) {
+    const [hit] = hits;
     switch (hit.type) {
-      // We found the root export
+      // We found the root export. A name with a value and a type export
+      // supplies both, since even a type import can name the value through
+      // `typeof`, and the value, which is listed first, is the root.
       case 'export': {
-        markImported(ctx, hit, via);
+        for (const entry of hits) {
+          markImported(ctx, entry, via);
+        }
         return {
           rootModuleType: 'firstPartyCode',
           rootModulePath: currentFile,
@@ -583,11 +620,15 @@ function searchName(
         if (root) {
           return root;
         }
-        // The chain is broken somewhere past this reexport. Keep looking
-        // through this file's `export *` statements before giving up. This is
-        // deliberately lenient: a module whose named reexport is broken fails
-        // to link, which TypeScript and bundlers report, so only invalid
-        // modules get here.
+        // Nothing past this reexport supplies the name. Keep looking through
+        // this file's `export *` statements before giving up. Two kinds of
+        // module get here. One is invalid: its named reexport is broken, so it
+        // fails to link, which TypeScript and bundlers report, and looking on
+        // is deliberately lenient. The other is valid, and only an `import()`
+        // reaches it this way: a reexport of a type written without `type`
+        // (`export { I } from './i'` of an interface), which the runtime view
+        // past it leaves out. TypeScript drops that reexport from its output,
+        // so an `export *` here may be what supplies the name at runtime.
         break;
       }
 

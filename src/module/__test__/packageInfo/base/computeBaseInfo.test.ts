@@ -1099,6 +1099,172 @@ it('Records a source phase import as a side effect import', () => {
   );
 });
 
+describe('Exports of one name', () => {
+  // Each export of a file, by its name, its kind, and the text of its
+  // statement and symbol
+  function exportsOf(fileContents: string) {
+    const details = computeFileDetails({
+      filePath: NEW_FILE_PATH,
+      fileContents,
+      getEntryPointSpecifier: () => undefined,
+      isExternallyImportedCheck: () => false,
+    });
+    if (details.fileType !== 'code') {
+      throw new Error('Expected code');
+    }
+    return details.exports.map((entry) => ({
+      exportName: entry.exportName,
+      isTypeExport: entry.isTypeExport,
+      statement: fileContents.slice(...entry.statementNodeRange),
+      symbol: fileContents.slice(...entry.symbolNodeRange),
+    }));
+  }
+
+  it.each([
+    [
+      'a value and then a type',
+      `export const User = { name: '' };\nexport type User = typeof User;\n`,
+      [
+        {
+          exportName: 'User',
+          isTypeExport: false,
+          statement: `export const User = { name: '' };`,
+          symbol: 'User',
+        },
+        {
+          exportName: 'User',
+          isTypeExport: true,
+          statement: 'export type User = typeof User;',
+          symbol: 'User',
+        },
+      ],
+    ],
+    [
+      'a type and then a value',
+      `export type User = typeof User;\nexport const User = { name: '' };\n`,
+      [
+        {
+          exportName: 'User',
+          isTypeExport: true,
+          statement: 'export type User = typeof User;',
+          symbol: 'User',
+        },
+        {
+          exportName: 'User',
+          isTypeExport: false,
+          statement: `export const User = { name: '' };`,
+          symbol: 'User',
+        },
+      ],
+    ],
+    [
+      'a class and an interface',
+      `export class Widget {}\nexport interface Widget { extra: string }\n`,
+      [
+        {
+          exportName: 'Widget',
+          isTypeExport: false,
+          statement: 'export class Widget {}',
+          symbol: 'Widget',
+        },
+        {
+          exportName: 'Widget',
+          isTypeExport: true,
+          statement: 'export interface Widget { extra: string }',
+          symbol: 'Widget',
+        },
+      ],
+    ],
+  ])(
+    'Records %s of one name as an export of each kind',
+    (_d, code, expected) => {
+      expect(exportsOf(code)).toEqual(expected);
+    }
+  );
+
+  it.each([
+    [
+      "a named function's overloads",
+      `export function f(a: string): void;\nexport function f(a: unknown) {}\n`,
+      {
+        exportName: 'f',
+        isTypeExport: false,
+        statement: 'export function f(a: unknown) {}',
+        symbol: 'f',
+      },
+    ],
+    [
+      'two interfaces',
+      `export interface I { a: string }\nexport interface I { b: string }\n`,
+      {
+        exportName: 'I',
+        isTypeExport: true,
+        statement: 'export interface I { b: string }',
+        symbol: 'I',
+      },
+    ],
+    [
+      "a declared function's overloads",
+      `export declare function g(a: string): void;\nexport declare function g(a: number): void;\n`,
+      {
+        exportName: 'g',
+        isTypeExport: true,
+        statement: 'export declare function g(a: number): void;',
+        symbol: 'g',
+      },
+    ],
+  ])('Records %s as one export, the last', (_d, code, expected) => {
+    expect(exportsOf(code)).toEqual([expected]);
+  });
+
+  // The parser flags a default export's overload signature as a type, though
+  // it flags a named one as a value, so the last signature is kept as a type
+  // export beside the implementation. This states the design, and is marked
+  // as failing until the parser's bug is fixed:
+  // https://github.com/oxc-project/oxc/issues/31574
+  it.fails(
+    "Records a default export's overloads as one export, the implementation",
+    () => {
+      expect(
+        exportsOf(
+          `export default function h(a: string): void;\nexport default function h(a: unknown) {}\n`
+        ).map(({ exportName, isTypeExport, statement }) => ({
+          exportName,
+          isTypeExport,
+          statement,
+        }))
+      ).toEqual([
+        {
+          exportName: 'default',
+          isTypeExport: false,
+          statement: 'export default function h(a: unknown) {}',
+        },
+      ]);
+    }
+  );
+
+  // The parser matches an export to an import by local name, and marks the
+  // export a type when the import is one, a declaration included. Kept as the
+  // parser gives it, which the rule READMEs list among their limitations.
+  it.each([
+    [
+      'a default export of a function',
+      `import type { Button } from './types';\nexport default function Button(props: Button) {}\n`,
+    ],
+    [
+      'an export of a function',
+      `import type { Config } from './types';\nexport function Config() {}\n`,
+    ],
+  ])(
+    'Flags %s that shares its name with a type import as a type',
+    (_d, code) => {
+      expect(exportsOf(code).map((entry) => entry.isTypeExport)).toEqual([
+        true,
+      ]);
+    }
+  );
+});
+
 describe('getFileChange', () => {
   function read(fileContents: string) {
     return computeFileDetails({

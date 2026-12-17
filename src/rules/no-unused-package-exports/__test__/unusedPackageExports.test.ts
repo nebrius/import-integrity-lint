@@ -151,15 +151,11 @@ export const AnotherBarrelExport = 2;
       settings: MONOREPO_SETTINGS,
     },
 
-    // --- Dynamic imports mark all entry-point exports as used ---
-    // consumer/dynamic.ts performs `await import('four')`. Dynamic imports
-    // are treated the same as barrel imports when populating
-    // `externallyImportedBy` (see module.ts's iteration over singleImports +
-    // barrelImports + dynamicImports, with the switch collapsing
-    // 'dynamicImport' into the 'barrelImport' branch), so every entry-point
-    // export of four is considered externally imported regardless of name.
-    // Package four is dedicated to this test to keep the dynamic-import
-    // mark from leaking into the other packages' test cases.
+    // --- Dynamic imports mark the entry point's value exports as used ---
+    // consumer/dynamic.ts performs `await import('four')`, which marks every
+    // value export of four as externally imported, whatever its name (see
+    // `computeRepoInfo`). Package four is dedicated to this test to keep the
+    // dynamic-import mark from leaking into the other packages' test cases.
     {
       code: `export const DynamicImported = 1;
 `,
@@ -234,6 +230,23 @@ export const alsoScratch = 2;
   ],
 
   invalid: [
+    // The namespace object `import('four')` gives holds no types, so an
+    // interface of four's entry point is not marked as used
+    {
+      code: `export const DynamicImported = 1;
+export interface DynamicImportedType {}
+`,
+      filename: FILE_FOUR_ENTRY,
+      errors: [
+        {
+          messageId: 'noUnusedPackageExports',
+          data: { name: 'DynamicImportedType' },
+          line: 2,
+        },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
+
     // --- Direct exports ---
     // Single unused export; also verifies `{{ name }}` interpolation, and
     // that it is reported at the name.

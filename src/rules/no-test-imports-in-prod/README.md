@@ -10,7 +10,7 @@ This rule flags four kinds of statements in production code:
 
 - Imports of test files (e.g. `b.test.ts` or anything inside `__test__/`)
 - Imports of symbols prefixed with `_testOnly` (test helpers that live in production files but are intended only for test consumption)
-- Imports that reach a `_testOnly` symbol without naming it: a namespace import (`import * as`, `import()`) of a module that has one, a named import that resolves to an `export * as` namespace containing one, or a renamed re-export of one
+- Imports that reach a `_testOnly` symbol without naming it: a namespace import (`import * as`, `import()`) of a module that has one, a named import that resolves to an `export * as` namespace containing one, or a renamed re-export of one. An `import()` doesn't reach a `_testOnly` type, since the namespace object it gives holds no types
 - Re-exports in an entry-point or externally imported file that reach a `_testOnly` symbol (`export * from`, `export * as ns from`, or a named re-export chain that ends at one), because they expose it to every consumer of the package
 
 All of these are usually mistakes, and all of them contribute to bundle size bloat when test frameworks and helpers leak into production builds.

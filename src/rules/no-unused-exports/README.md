@@ -75,6 +75,8 @@ An import from a test file satisfies this rule like any other import. If a produ
 
 `import * as`, `import()`, and barrel re-exports in entry-point files count every export they can reach as used, since the rule can't see which members of the namespace object the code touches. See [Limitations](#barrel-imports) for what "can reach" means.
 
+`import()` doesn't count types, since the namespace object it gives holds a module's values and none of its types. A type counts as one when it is exported where it is declared (`export interface Foo {}`) or with `type` (`export type { Foo }`, `export type * from './foo'`). See [Limitations](#types-and-import) for the cases this gets wrong.
+
 ### Type imports count as usage
 
 Exports imported with `import type` (or `export type from`) satisfy this rule even though they're erased at compile time. The third "correct" example above demonstrates this.
@@ -102,6 +104,16 @@ console.log(a.a1);
 In this example, `a2` is not used, but the rule can't determine that.
 
 Namespace membership is tracked precisely, so this only applies to exports that are genuinely members of the namespace: a re-export chain is followed by name (an `export { a1 } from './a'` inside a barrel exposes only `a1`), a bare `export *` never forwards a default export, and an `export *` that nothing imports through is itself reported as unused. Name shadowing is not modeled: when a barrel declares a local export with the same name as one it receives through `export *`, the shadowed export is still treated as reachable.
+
+### Types and `import()`
+
+An `import()` tells a module's types from its values by how each export is written, which gets some cases wrong:
+
+- A type exported from a list without `type`, such as `interface Foo {}` with `export { Foo }` or `export default Foo`, still counts as used through an `import()`.
+- An interface that merges with a class of its name, such as `export class Widget {}` beside `export interface Widget {}`, is reported when only an `import()` loads the module, though it is part of the class's type. TypeScript requires both to be exported or neither, so the ways out are a disable comment, or renaming or removing the interface.
+- A type named only in a type annotation, such as `let w: import('./widget').Widget`, isn't counted as used, so it is reported. A type import (`import type { Widget } from './widget'`) is counted. This was already true of a module that nothing loads at runtime.
+- A function or other value declared under the name of a type import, such as `export function Config() {}` beside `import type { Config } from './types'`, is treated as a type, so an `import()` doesn't count it.
+- A default export with overloads gets an extra report at its last signature when nothing imports it, and a false one when only an `import()` does. This is a bug in the parser, which flags that signature as a type: [oxc-project/oxc#31574](https://github.com/oxc-project/oxc/issues/31574).
 
 ## Configuration
 

@@ -30,11 +30,12 @@ intended — the fix belongs in the code, not in making the report disappear.
 
 1. Never convert a static import to a dynamic `await import(...)` to silence a
    violation. A dynamic import yields the whole namespace, so it marks every
-   export it can reach as used, within a package and across packages alike,
-   masking future dead code; and a dynamic import whose specifier is not a
-   string literal cannot be analyzed at all. The one place a lazy `import()`
-   is a documented fix is no-cycle (see that entry). Otherwise use dynamic
-   imports only when runtime lazy/conditional loading is genuinely required.
+   value export it can reach as used, within a package and across packages
+   alike, masking future dead code; and a dynamic import whose specifier is
+   not a string literal cannot be analyzed at all. The one place a lazy
+   `import()` is a documented fix is no-cycle (see that entry). Otherwise use
+   dynamic imports only when runtime lazy/conditional loading is genuinely
+   required.
 2. Never add an artificial import whose only purpose is to make an export look
    used. An artificial test import just converts the violation into a
    no-test-only-imports violation, and a production import added to appease
@@ -132,8 +133,8 @@ types, converting it to `import type` is a legitimate fix (type-only imports
 are erased at runtime and don't count). Making an edge lazy via `import()`
 also genuinely resolves the hazard (dynamic imports run after module loading
 completes, so they can't deadlock) and is a documented fix — but prefer the
-structural fixes, since a dynamic import marks every export of the target as
-used and so masks future dead code there (hard rule 1).
+structural fixes, since a dynamic import marks every value export of the
+target as used and so masks future dead code there (hard rule 1).
 
 ### `Export "{{name}}" must be imported by non-test files` (no-test-only-imports)
 

@@ -3,7 +3,10 @@ import { join } from 'node:path';
 
 import { afterEach, expect, it } from 'vitest';
 
-import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
+import {
+  getEntryPoints,
+  type StrippedAnalyzedFileDetails,
+} from '../../../__test__/util.js';
 import { getPackageCacheEntryForFile } from '../../../settings/settings.js';
 import type {
   AnalyzedCodeFileDetails,
@@ -412,30 +415,24 @@ it('Cross-package singleImport populates externallyImportedBy on the matching en
     importEntry: { type: 'singleImport', importName: 'One' },
   });
 
-  // packageEntryPointExports should expose the entry-point file by specifier.
-  expect(pkg1Info.packageEntryPointExports.get('@test/package-one/a')).toBe(
-    fileA
-  );
+  // The entry point file carries its specifier.
+  expect(getEntryPoints(pkg1Info).get('@test/package-one/a')).toBe(fileA);
 });
 
-it('packageEntryPointExports is a Map keyed by import specifier', () => {
+it("Each package's entry point file carries its import specifier", () => {
   initialize();
 
   // packageOne registers `./a` under `@test/package-one/a`, and the registered
   // file must be the exact same object stored in `files`. The file's own
-  // `entryPointSpecifier` must round-trip back to the map key, and every named
+  // `entryPointSpecifier` must be that specifier, and every named
   // export on that file must be marked as an entry-point export (pinning the
   // per-export fidelity that the pre-refactor `Map<exportName, exportEntry>`
   // test provided by construction).
   const pkg1Info = getPackageInfo(PACKAGE_ONE_DIR);
   const fileA = pkg1Info.files.get(FILE_A);
   assertCodeFile(fileA, 'FILE_A missing or not a code file');
-  expect([...pkg1Info.packageEntryPointExports.keys()]).toEqual([
-    '@test/package-one/a',
-  ]);
-  const registeredFileA = pkg1Info.packageEntryPointExports.get(
-    '@test/package-one/a'
-  );
+  expect([...getEntryPoints(pkg1Info).keys()]).toEqual(['@test/package-one/a']);
+  const registeredFileA = getEntryPoints(pkg1Info).get('@test/package-one/a');
   expect(registeredFileA).toBe(fileA);
   expect(registeredFileA?.entryPointSpecifier).toBe('@test/package-one/a');
   expect(
@@ -453,11 +450,8 @@ it('packageEntryPointExports is a Map keyed by import specifier', () => {
   const pkg2Info = getPackageInfo(PACKAGE_TWO_DIR);
   const fileC = pkg2Info.files.get(FILE_C);
   assertCodeFile(fileC, 'FILE_C missing or not a code file');
-  expect([...pkg2Info.packageEntryPointExports.keys()]).toEqual([
-    '@test/package-two',
-  ]);
-  const registeredFileC =
-    pkg2Info.packageEntryPointExports.get('@test/package-two');
+  expect([...getEntryPoints(pkg2Info).keys()]).toEqual(['@test/package-two']);
+  const registeredFileC = getEntryPoints(pkg2Info).get('@test/package-two');
   expect(registeredFileC).toBe(fileC);
   expect(registeredFileC?.entryPointSpecifier).toBe('@test/package-two');
   expect(

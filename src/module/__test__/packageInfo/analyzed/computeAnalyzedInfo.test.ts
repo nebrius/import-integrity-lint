@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import {
+  getEntryPoints,
   setFileDetails,
   type StrippedAnalyzedFileDetails,
 } from '../../../../__test__/util.js';
@@ -682,11 +683,10 @@ it('Computes analyzed info', () => {
     'typescript',
   ]);
 
-  // The map is keyed by the entry point's module specifier, holds the exact
-  // same AnalyzedCodeFileDetails instance that appears in `files`, and that
-  // instance's `entryPointSpecifier` must round-trip back to the map key.
-  expect([...info.packageEntryPointExports.keys()]).toEqual(['test']);
-  const registeredFileA = info.packageEntryPointExports.get('test');
+  // The entry point is the one code file with an `entryPointSpecifier`, which
+  // is the package's module specifier.
+  expect([...getEntryPoints(info).keys()]).toEqual(['test']);
+  const registeredFileA = getEntryPoints(info).get('test');
   expect(registeredFileA).toBe(info.files.get(FILE_A));
   expect(registeredFileA?.entryPointSpecifier).toBe('test');
 
@@ -2226,6 +2226,22 @@ describe('A JavaScript module with a sibling declaration', () => {
     expect(entry.rootModuleType).toBe('firstPartyCode');
     expect(entry.rootModulePath).toBe(JS);
   });
+
+  it('marks every export of the declaration for an `import()`', () => {
+    // A declaration's type flags can't tell a value from a type, so it is read
+    // whole, its type `Bar` included
+    const { exportOf } = analyze({
+      'consumer.ts': `void import('./x.js');`,
+    });
+    for (const [filePath, name] of [
+      [JS, 'Foo'],
+      [JS, 'onlyJs'],
+      [DTS, 'Foo'],
+      [DTS, 'Bar'],
+    ]) {
+      expect(exportOf(filePath, name).barrelImportedBy).toHaveLength(1);
+    }
+  });
 });
 
 // An export of an imported name is an export of its file, which the ECMAScript
@@ -2372,5 +2388,213 @@ describe('An export of an imported name', () => {
       importOf('duplicate.ts', 'a')
     );
     expect(importOf('duplicate.ts', 'a').moduleSpecifier).toBe('./helper');
+  });
+});
+
+// An `import()` gives a module's namespace object, which holds its values and
+// none of its types, so it reaches a file's runtime view
+describe('What an `import()` reaches', () => {
+  const DIR = join(import.meta.dirname, 'project', 'runtime-view');
+
+  function analyze(sources: Record<string, string>) {
+    const baseInfo: BasePackageInfo = {
+      files: new Map(),
+      packageName: 'runtime-view',
+      packageRootDir: DIR,
+      fixedAliases: {},
+      wildcardAliases: {},
+      availableThirdPartyDependencies: new Map(),
+    };
+    for (const [file, fileContents] of Object.entries(sources)) {
+      setFileDetails(
+        {
+          filePath: join(DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const info = computeAnalyzedInfo(computeResolvedInfo(baseInfo));
+
+    function codeFile(file: string) {
+      const fileDetails = info.files.get(join(DIR, file));
+      if (fileDetails?.fileType !== 'code') {
+        throw new Error(`${file} should be a code file`);
+      }
+      return fileDetails;
+    }
+    return {
+      codeFile,
+      // What reaches each export and re-export of a file, keyed by the text of
+      // its statement: each importing file and the kind of its statement, in
+      // sorted order
+      reachOf: (file: string) =>
+        Object.fromEntries(
+          [
+            ...codeFile(file).exports,
+            ...codeFile(file).singleReexports,
+            ...codeFile(file).barrelReexports,
+          ].map((entry) => [
+            sources[file].slice(...entry.statementNodeRange),
+            [...entry.importedBy, ...entry.barrelImportedBy]
+              .map(
+                ({ filePath, importEntry }) =>
+                  `${filePath.slice(DIR.length + 1)} ${importEntry.type}`
+              )
+              .sort(),
+          ])
+        ),
+    };
+  }
+
+  const DYNAMIC = 'consumer.ts dynamicImport';
+
+  it('reaches value exports, and no type exports', () => {
+    const { reachOf } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'target.ts': [
+        `export const value = 1;`,
+        `export function fn() {}`,
+        `export class Cls {}`,
+        `export interface Iface {}`,
+        `export type Alias = string;`,
+        `export default interface DefaultIface {}`,
+      ].join('\n'),
+    });
+    expect(reachOf('target.ts')).toEqual({
+      'export const value = 1;': [DYNAMIC],
+      'export function fn() {}': [DYNAMIC],
+      'export class Cls {}': [DYNAMIC],
+      'export interface Iface {}': [],
+      'export type Alias = string;': [],
+      'export default interface DefaultIface {}': [],
+    });
+  });
+
+  it('neither reaches nor follows a type re-export', () => {
+    const { reachOf } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'target.ts': [
+        `export type { Named } from './named';`,
+        `export type * from './star';`,
+        `export type * as ns from './ns';`,
+      ].join('\n'),
+      'named.ts': `export const Named = 1;`,
+      'star.ts': `export const fromStar = 1;`,
+      'ns.ts': `export const fromNs = 1;`,
+    });
+    expect(reachOf('target.ts')).toEqual({
+      "export type { Named } from './named';": [],
+      "export type * from './star';": [],
+      "export type * as ns from './ns';": [],
+    });
+    expect(reachOf('named.ts')).toEqual({ 'export const Named = 1;': [] });
+    expect(reachOf('star.ts')).toEqual({ 'export const fromStar = 1;': [] });
+    expect(reachOf('ns.ts')).toEqual({ 'export const fromNs = 1;': [] });
+  });
+
+  it('follows a value `export *` to the values behind it', () => {
+    const { reachOf } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'target.ts': `export * from './impl';`,
+      'impl.ts': `export const value = 1;\nexport interface Iface {}`,
+    });
+    expect(reachOf('target.ts')).toEqual({
+      "export * from './impl';": [DYNAMIC],
+    });
+    expect(reachOf('impl.ts')).toEqual({
+      'export const value = 1;': [DYNAMIC],
+      'export interface Iface {}': [],
+    });
+  });
+
+  it('does not reach an interface through a re-export written without `type`', () => {
+    // TypeScript allows this without `isolatedModules`, and drops the
+    // re-export from its output. The re-export statement is reached, since
+    // its flag says value.
+    const { reachOf } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'target.ts': `export { Iface } from './impl';`,
+      'impl.ts': `export interface Iface {}`,
+    });
+    expect(reachOf('target.ts')).toEqual({
+      "export { Iface } from './impl';": [DYNAMIC],
+    });
+    expect(reachOf('impl.ts')).toEqual({ 'export interface Iface {}': [] });
+  });
+
+  it('leaves `import * as` reaching types', () => {
+    const { reachOf } = analyze({
+      'consumer.ts': `import * as ns from './target';\nconsole.log(ns);`,
+      'target.ts': `export const value = 1;\nexport interface Iface {}`,
+    });
+    expect(reachOf('target.ts')).toEqual({
+      'export const value = 1;': ['consumer.ts barrelImport'],
+      'export interface Iface {}': ['consumer.ts barrelImport'],
+    });
+  });
+
+  it('reaches the value of a name with a value and a type, where an import by name reaches both', () => {
+    const { reachOf, codeFile } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'value.ts': `import { User } from './target';\nconsole.log(User);`,
+      'type.ts': `import type { User } from './target';\nexport type T = User;`,
+      'target.ts': `export type User = typeof User;\nexport const User = { name: '' };`,
+    });
+    expect(reachOf('target.ts')).toEqual({
+      'export type User = typeof User;': [
+        'type.ts singleImport',
+        'value.ts singleImport',
+      ],
+      "export const User = { name: '' };": [
+        DYNAMIC,
+        'type.ts singleImport',
+        'value.ts singleImport',
+      ],
+    });
+    // The root is the value's export, whichever way the name is imported
+    const valueExport = codeFile('target.ts').exports.find(
+      (entry) => !entry.isTypeExport
+    );
+    for (const file of ['value.ts', 'type.ts']) {
+      expect(codeFile(file).singleImports[0].rootExportEntry).toBe(valueExport);
+    }
+  });
+
+  // These pin limitations the rule READMEs list, so that a parser upgrade that
+  // changes a flag they rest on is noticed
+  it.each([
+    [
+      'a type exported from a list without `type`, which it still reaches',
+      `interface Foo {}\nexport { Foo };`,
+      { 'export { Foo };': [DYNAMIC] },
+    ],
+    [
+      'a type exported as `export default Foo`, which it still reaches',
+      `interface Foo {}\nexport default Foo;`,
+      { 'export default Foo;': [DYNAMIC] },
+    ],
+    [
+      'a function exported under the name of a type import, which it does not reach',
+      `import type { Config } from './types';\nexport function Config() {}`,
+      { 'export function Config() {}': [] },
+    ],
+    [
+      'an interface merged with a class, which it does not reach',
+      `export class Widget {}\nexport interface Widget { extra: string }`,
+      {
+        'export class Widget {}': [DYNAMIC],
+        'export interface Widget { extra: string }': [],
+      },
+    ],
+  ])('Pins %s', (_d, target, expected) => {
+    const { reachOf } = analyze({
+      'consumer.ts': `void import('./target');`,
+      'target.ts': target,
+      'types.ts': `export interface Config {}`,
+    });
+    expect(reachOf('target.ts')).toEqual(expected);
   });
 });

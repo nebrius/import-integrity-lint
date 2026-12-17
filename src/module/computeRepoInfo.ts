@@ -2,6 +2,7 @@ import type {
   AnalyzedCodeFileDetails,
   AnalyzedPackageInfo,
 } from '../types/analyzed.js';
+import { getRuntimeView } from './computeAnalyzedInfo.js';
 
 /**
  * Computes cross-package import info.
@@ -9,18 +10,31 @@ import type {
 export function computeRepoInfo(
   analyzedPackageInfos: Map<string, AnalyzedPackageInfo>
 ) {
-  const packageImportMap = new Map<string, AnalyzedCodeFileDetails>();
+  // Each entry point file by the specifier other packages import it with. Its
+  // path goes with it, since that is how `getRuntimeView` tells a declaration
+  // file.
+  const packageImportMap = new Map<
+    string,
+    { entryPointPath: string; entryPointDetails: AnalyzedCodeFileDetails }
+  >();
 
   // Initialize the package dependencies map
   for (const [, analyzedPackageInfo] of analyzedPackageInfos) {
-    if (analyzedPackageInfo.packageName) {
-      for (const [
-        ,
-        fileDetails,
-      ] of analyzedPackageInfo.packageEntryPointExports) {
-        if (fileDetails.entryPointSpecifier) {
-          packageImportMap.set(fileDetails.entryPointSpecifier, fileDetails);
-        }
+    if (!analyzedPackageInfo.packageName) {
+      continue;
+    }
+    for (const [
+      entryPointPath,
+      entryPointDetails,
+    ] of analyzedPackageInfo.files) {
+      if (
+        entryPointDetails.fileType === 'code' &&
+        entryPointDetails.entryPointSpecifier
+      ) {
+        packageImportMap.set(entryPointDetails.entryPointSpecifier, {
+          entryPointPath,
+          entryPointDetails,
+        });
       }
     }
   }
@@ -46,17 +60,17 @@ export function computeRepoInfo(
 
   // Mark entry points as imported in the monorepo
   for (const [, analyzedPackageInfo] of analyzedPackageInfos) {
-    for (const [filePath, fileDetails] of analyzedPackageInfo.files) {
-      if (fileDetails.fileType !== 'code') {
+    for (const [importingPath, importingDetails] of analyzedPackageInfo.files) {
+      if (importingDetails.fileType !== 'code') {
         continue;
       }
 
       // We don't include side effect imports because they don't import any
       // actual exports, and thus we should make any of them as exprted
       for (const importEntry of [
-        ...fileDetails.singleImports,
-        ...fileDetails.barrelImports,
-        ...fileDetails.dynamicImports,
+        ...importingDetails.singleImports,
+        ...importingDetails.barrelImports,
+        ...importingDetails.dynamicImports,
       ]) {
         if (importEntry.resolvedModuleType !== 'thirdParty') {
           continue;
@@ -71,44 +85,50 @@ export function computeRepoInfo(
 
         // Check if this is a known package in the monorepo or not. If it's not
         // then that means it's a true third party module from npm
-        const fileDetails = packageImportMap.get(importEntry.moduleSpecifier);
-        if (!fileDetails) {
+        const entryPoint = packageImportMap.get(importEntry.moduleSpecifier);
+        if (!entryPoint) {
           continue;
         }
         switch (importEntry.type) {
           // For single imports, we need to find the specific export so we can
           // mark it as externally imported
           case 'singleImport': {
-            for (const exportEntry of [
-              ...fileDetails.exports,
-              ...fileDetails.singleReexports,
-              ...fileDetails.barrelReexports,
-            ]) {
-              if (exportEntry.exportName === importEntry.importName) {
-                exportEntry.externallyImportedBy.push({
-                  packageRootDir: analyzedPackageInfo.packageRootDir,
-                  filePath,
-                  importEntry,
-                });
-                break;
-              }
+            for (const exportEntry of getEntriesSupplying(
+              entryPoint.entryPointDetails,
+              importEntry.importName
+            )) {
+              exportEntry.externallyImportedBy.push({
+                packageRootDir: analyzedPackageInfo.packageRootDir,
+                filePath: importingPath,
+                importEntry,
+              });
             }
             break;
           }
-          // For barrel imports and dynamic imports, we mark all exports as externally imported
+          // For barrel imports and dynamic imports, we mark all exports as
+          // externally imported. An `import()` gives the module's namespace
+          // object, which holds its values and none of its types, so it marks
+          // the entry point's runtime view.
           case 'dynamicImport':
           case 'barrelImport': {
+            const { exports, singleReexports, barrelReexports } =
+              importEntry.type === 'dynamicImport'
+                ? getRuntimeView(
+                    entryPoint.entryPointPath,
+                    entryPoint.entryPointDetails
+                  )
+                : entryPoint.entryPointDetails;
             for (const exportEntry of [
-              ...fileDetails.exports,
-              ...fileDetails.singleReexports,
-              ...fileDetails.barrelReexports,
+              ...exports,
+              ...singleReexports,
+              ...barrelReexports,
             ]) {
               if (!exportEntry.exportName) {
                 continue;
               }
               exportEntry.externallyImportedBy.push({
                 packageRootDir: analyzedPackageInfo.packageRootDir,
-                filePath,
+                filePath: importingPath,
                 importEntry,
               });
             }
@@ -118,4 +138,27 @@ export function computeRepoInfo(
       }
     }
   }
+}
+
+/**
+ * The entries of an entry point that supply a name to an import of it by name.
+ * A name with a value and a type declaration has an export of each, and both
+ * supply it. A re-export supplies it only when no export of the file does, and
+ * this pass follows it no further.
+ */
+function getEntriesSupplying(
+  fileDetails: AnalyzedCodeFileDetails,
+  name: string
+) {
+  const namedExports = fileDetails.exports.filter(
+    (exportEntry) => exportEntry.exportName === name
+  );
+  if (namedExports.length > 0) {
+    return namedExports;
+  }
+  const namedReexport = [
+    ...fileDetails.singleReexports,
+    ...fileDetails.barrelReexports,
+  ].find((reexportEntry) => reexportEntry.exportName === name);
+  return namedReexport ? [namedReexport] : [];
 }

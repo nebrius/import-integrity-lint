@@ -664,17 +664,29 @@ export function computeFileDetails({
     }
   }
 
-  // De-dupe exports with the same name (e.g. TypeScript function overloads).
-  // We keep the last occurrence, which is the actual implementation, because
-  // this is the version that users will want to actually see. This is why
-  // we filter exports in reverse order after our previous loop, not inline.
-  const seenExportNames = new Set<string>();
+  // De-dupe exports of one name and kind, which TypeScript merges into one:
+  // function overloads, and two interfaces of one name. A value and a type of
+  // one name, such as `export const User = z.object({})` beside
+  // `export type User = z.infer<typeof User>`, stay two exports, one of each
+  // kind, since an `import()` reaches the value and not the type. Of each
+  // kind we keep the last occurrence, which for overloads is the actual
+  // implementation, because this is the version that users will want to
+  // actually see. This is why we filter exports in reverse order after our
+  // previous loop, not inline.
+  //
+  // The parser flags a default export's overload signature as a type, though
+  // it flags a named one as a value, so a default export with overloads keeps
+  // its last signature as a type export beside the implementation. That is a
+  // bug in the parser: https://github.com/oxc-project/oxc/issues/31574
+  const seenValueNames = new Set<string>();
+  const seenTypeNames = new Set<string>();
   for (let i = fileDetails.exports.length - 1; i >= 0; i--) {
     const exportEntry = fileDetails.exports[i];
-    if (seenExportNames.has(exportEntry.exportName)) {
+    const seenNames = exportEntry.isTypeExport ? seenTypeNames : seenValueNames;
+    if (seenNames.has(exportEntry.exportName)) {
       fileDetails.exports.splice(i, 1);
     } else {
-      seenExportNames.add(exportEntry.exportName);
+      seenNames.add(exportEntry.exportName);
     }
   }
 

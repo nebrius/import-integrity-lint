@@ -134,6 +134,10 @@ In this example, `a2` may be imported only by tests, but the rule can't determin
 
 Namespace membership is tracked precisely, so this only applies to exports that are genuinely members of the namespace: a re-export chain is followed by name (an `export { a1 } from './a'` inside a barrel exposes only `a1`), and a bare `export *` never forwards a default export. Name shadowing is not modeled: when a barrel declares a local export with the same name as one it receives through `export *`, the shadowed export is still treated as reachable.
 
+### Values named like a type import
+
+A function or other value declared under the name of a type import, such as `export function Config() {}` beside `import type { Config } from './types'`, is treated as a type, so it is exempt like any other type export even when only tests import it.
+
 ## Configuration
 
 ### Options

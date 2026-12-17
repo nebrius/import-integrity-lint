@@ -204,6 +204,39 @@ export function a1(arg: number | string): void {
         },
       },
     },
+    // Only h.ts's `import()` reaches o.ts, and the namespace object it gives
+    // holds no types: the interface is reported, and so is the type of a name
+    // declared as both a value and a type, while its value is not
+    {
+      code: `export { resolve } from 'node:path';
+export interface Unused {}
+export const User = { name: '' };
+export type User = typeof User;
+`,
+      filename: FILE_O,
+      errors: [
+        {
+          messageId: 'noUnusedExports',
+          data: { name: 'Unused' },
+          line: 2,
+          column: 18,
+          endColumn: 24,
+        },
+        {
+          messageId: 'noUnusedExports',
+          data: { name: 'User' },
+          line: 4,
+          column: 13,
+          endColumn: 17,
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // q.ts is `export * from './g'` and nothing imports through it. Barrel
     // re-exports are only "used" when something actually passes through them.
     {

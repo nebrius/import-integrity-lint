@@ -132,7 +132,25 @@ export type { ns2 } from './renamed';
         },
       },
     },
+    // shapes.ts's only `_testOnly` export is a type, and the namespace object
+    // an `import()` gives holds no types, so the import exposes nothing
+    {
+      code: `async function load() {
+  return import('./shapes');
+}
+
+console.log(load);
+`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
+
   invalid: [
     // An import of a test file is a problem with the module, reported once,
     // however many names the statement imports

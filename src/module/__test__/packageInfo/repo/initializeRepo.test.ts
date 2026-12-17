@@ -3,9 +3,14 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { getEntryPoints, setFileDetails } from '../../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../../settings/settings.js';
 import { markSettingsForRefresh } from '../../../../settings/settings.js';
 import type { AnalyzedCodeFileDetails } from '../../../../types/analyzed.js';
+import type { BasePackageInfo } from '../../../../types/base.js';
+import { computeAnalyzedInfo } from '../../../computeAnalyzedInfo.js';
+import { computeRepoInfo } from '../../../computeRepoInfo.js';
+import { computeResolvedInfo } from '../../../computeResolvedInfo.js';
 import {
   getPackageInfo,
   initializePackage,
@@ -85,7 +90,7 @@ it('Cross-package import cycle populates externallyImportedBy on both sides', ()
   // check the single importer from packageB here. The barrel importer from
   // packageE is checked in the dedicated barrel-import test.
   const pkgAInfo = getPackageInfo(PACKAGE_A_DIR);
-  const fileA = pkgAInfo.packageEntryPointExports.get('@test/package-a');
+  const fileA = getEntryPoints(pkgAInfo).get('@test/package-a');
   assertDefined(fileA, '@test/package-a entry point missing on packageA');
   const aExport = findExport(fileA, 'A');
   assertDefined(aExport, 'A export missing on @test/package-a');
@@ -112,7 +117,7 @@ it('Cross-package import cycle populates externallyImportedBy on both sides', ()
   expectNoDuplicateExternalImporters(aExport.externallyImportedBy);
 
   const pkgBInfo = getPackageInfo(PACKAGE_B_DIR);
-  const fileB = pkgBInfo.packageEntryPointExports.get('@test/package-b/b');
+  const fileB = getEntryPoints(pkgBInfo).get('@test/package-b/b');
   assertDefined(fileB, '@test/package-b/b entry point missing on packageB');
   const bExport = findExport(fileB, 'B');
   assertDefined(bExport, 'B export missing on @test/package-b/b');
@@ -140,7 +145,7 @@ it('Cross-package barrelImport populates externallyImportedBy on every entry-poi
   initialize();
 
   const pkgAInfo = getPackageInfo(PACKAGE_A_DIR);
-  const fileA = pkgAInfo.packageEntryPointExports.get('@test/package-a');
+  const fileA = getEntryPoints(pkgAInfo).get('@test/package-a');
   assertDefined(fileA, '@test/package-a entry point missing on packageA');
   const aExport = findExport(fileA, 'A');
   assertDefined(aExport, 'A export missing on @test/package-a');
@@ -165,7 +170,7 @@ it('Named barrel reexport entry point tracks cross-package importer', () => {
   initialize();
 
   const pkgDInfo = getPackageInfo(PACKAGE_D_DIR);
-  const fileD = pkgDInfo.packageEntryPointExports.get('@test/package-d/d');
+  const fileD = getEntryPoints(pkgDInfo).get('@test/package-d/d');
   assertDefined(fileD, '@test/package-d/d entry point missing on packageD');
   const utilsExport = findExport(fileD, 'utils');
   assertDefined(utilsExport, 'utils export missing on @test/package-d/d');
@@ -193,7 +198,7 @@ it('Entry-point export that is not imported by any other package has empty exter
   initialize();
 
   const pkgCInfo = getPackageInfo(PACKAGE_C_DIR);
-  const fileC = pkgCInfo.packageEntryPointExports.get('@test/package-c');
+  const fileC = getEntryPoints(pkgCInfo).get('@test/package-c');
   assertDefined(fileC, '@test/package-c entry point missing on packageC');
   const cExport = findExport(fileC, 'C');
   assertDefined(cExport, 'C export missing on @test/package-c');
@@ -208,14 +213,13 @@ it('Entry-point export that is not imported by any other package has empty exter
   expectNoDuplicateExternalImporters(cExport.externallyImportedBy);
 });
 
-it('Entry-point files for all four packages appear in packageEntryPointExports keyed by specifier', () => {
+it('Entry-point files for all four packages carry their import specifiers', () => {
   initialize();
 
   // For each package, pin three invariants at once:
-  //   1. The map is keyed by the expected specifier.
-  //   2. The file registered under that specifier is the exact same object in
-  //      `files`, and its own `entryPointSpecifier` round-trips back to the
-  //      map key.
+  //   1. The package has one entry point file, under the expected specifier.
+  //   2. That file is the exact same object in `files`, and its own
+  //      `entryPointSpecifier` is that specifier.
   //   3. Every named export/reexport on that file is marked
   //      `isEntryPoint: true`, which is the per-export fidelity the pre-
   //      refactor `Map<exportName, exportEntry>` test used to provide.
@@ -255,8 +259,8 @@ it('Entry-point files for all four packages appear in packageEntryPointExports k
 
   for (const { dir, filePath, specifier, expectedExportNames } of cases) {
     const info = getPackageInfo(dir);
-    expect([...info.packageEntryPointExports.keys()]).toEqual([specifier]);
-    const registeredFile = info.packageEntryPointExports.get(specifier);
+    expect([...getEntryPoints(info).keys()]).toEqual([specifier]);
+    const registeredFile = getEntryPoints(info).get(specifier);
     expect(registeredFile).toBe(info.files.get(filePath));
     expect(registeredFile?.entryPointSpecifier).toBe(specifier);
 
@@ -298,17 +302,17 @@ it('Files inside packageD beyond the entry point are reachable via getPackageInf
 // bare `@test/package-f` specifier (no `.` entry registered) must resolve to
 // nothing via `packageImportMap`.
 
-it('Multi-subpath package: each subpath registers as its own packageEntryPointExports key', () => {
+it('Multi-subpath package: each subpath is the import specifier of its own entry point file', () => {
   initialize();
 
   const pkgFInfo = getPackageInfo(PACKAGE_F_DIR);
-  expect([...pkgFInfo.packageEntryPointExports.keys()].sort()).toEqual([
+  expect([...getEntryPoints(pkgFInfo).keys()].sort()).toEqual([
     '@test/package-f/a',
     '@test/package-f/b',
   ]);
 
-  const entryA = pkgFInfo.packageEntryPointExports.get('@test/package-f/a');
-  const entryB = pkgFInfo.packageEntryPointExports.get('@test/package-f/b');
+  const entryA = getEntryPoints(pkgFInfo).get('@test/package-f/a');
+  const entryB = getEntryPoints(pkgFInfo).get('@test/package-f/b');
   expect(entryA).toBe(pkgFInfo.files.get(FILE_F_A));
   expect(entryB).toBe(pkgFInfo.files.get(FILE_F_B));
   expect(entryA?.entryPointSpecifier).toBe('@test/package-f/a');
@@ -319,7 +323,7 @@ it('Multi-subpath package: cross-package singleImport lights up only the importe
   initialize();
 
   const pkgFInfo = getPackageInfo(PACKAGE_F_DIR);
-  const fileFA = pkgFInfo.packageEntryPointExports.get('@test/package-f/a');
+  const fileFA = getEntryPoints(pkgFInfo).get('@test/package-f/a');
   assertDefined(fileFA, '@test/package-f/a entry point missing on packageF');
   const faExport = findExport(fileFA, 'Fa');
   assertDefined(faExport, 'Fa export missing on @test/package-f/a');
@@ -342,7 +346,7 @@ it('Multi-subpath package: cross-package singleImport lights up only the importe
   // nor anything that would resolve to b.ts. If the lookup were still keyed
   // by package name (pre-refactor behavior), a bare or sibling-subpath import
   // would leak onto Fb here.
-  const fileFB = pkgFInfo.packageEntryPointExports.get('@test/package-f/b');
+  const fileFB = getEntryPoints(pkgFInfo).get('@test/package-f/b');
   assertDefined(fileFB, '@test/package-f/b entry point missing on packageF');
   const fbExport = findExport(fileFB, 'Fb');
   assertDefined(fbExport, 'Fb export missing on @test/package-f/b');
@@ -362,7 +366,7 @@ it('Bare package-name specifier does not match any registered subpath entry poin
   const pkgFInfo = getPackageInfo(PACKAGE_F_DIR);
 
   for (const specifier of ['@test/package-f/a', '@test/package-f/b']) {
-    const entryFile = pkgFInfo.packageEntryPointExports.get(specifier);
+    const entryFile = getEntryPoints(pkgFInfo).get(specifier);
     assertDefined(entryFile, `${specifier} entry point missing on packageF`);
     for (const exportEntry of entryFile.exports) {
       const barrelImporters = exportEntry.externallyImportedBy.filter(
@@ -386,17 +390,13 @@ it('Dynamic entry point: wildcard expands to one specifier per matching file', (
   initialize();
 
   const pkgGInfo = getPackageInfo(PACKAGE_G_DIR);
-  expect([...pkgGInfo.packageEntryPointExports.keys()].sort()).toEqual([
+  expect([...getEntryPoints(pkgGInfo).keys()].sort()).toEqual([
     '@test/package-g/lib/bar',
     '@test/package-g/lib/foo',
   ]);
 
-  const fooEntry = pkgGInfo.packageEntryPointExports.get(
-    '@test/package-g/lib/foo'
-  );
-  const barEntry = pkgGInfo.packageEntryPointExports.get(
-    '@test/package-g/lib/bar'
-  );
+  const fooEntry = getEntryPoints(pkgGInfo).get('@test/package-g/lib/foo');
+  const barEntry = getEntryPoints(pkgGInfo).get('@test/package-g/lib/bar');
   expect(fooEntry).toBe(pkgGInfo.files.get(FILE_G_FOO));
   expect(barEntry).toBe(pkgGInfo.files.get(FILE_G_BAR));
   expect(fooEntry?.entryPointSpecifier).toBe('@test/package-g/lib/foo');
@@ -407,9 +407,7 @@ it('Dynamic entry point: cross-package singleImport lights up only the matching 
   initialize();
 
   const pkgGInfo = getPackageInfo(PACKAGE_G_DIR);
-  const fooFile = pkgGInfo.packageEntryPointExports.get(
-    '@test/package-g/lib/foo'
-  );
+  const fooFile = getEntryPoints(pkgGInfo).get('@test/package-g/lib/foo');
   assertDefined(
     fooFile,
     '@test/package-g/lib/foo entry point missing on packageG'
@@ -429,9 +427,7 @@ it('Dynamic entry point: cross-package singleImport lights up only the matching 
   });
   expectNoDuplicateExternalImporters(fooExport.externallyImportedBy);
 
-  const barFile = pkgGInfo.packageEntryPointExports.get(
-    '@test/package-g/lib/bar'
-  );
+  const barFile = getEntryPoints(pkgGInfo).get('@test/package-g/lib/bar');
   assertDefined(
     barFile,
     '@test/package-g/lib/bar entry point missing on packageG'
@@ -556,7 +552,7 @@ export type I = A;
     // Cross-package info was recomputed: packageA's entry point now sees the
     // importer in the new package, exactly once
     const pkgAInfo = getPackageInfo(PACKAGE_A_DIR);
-    const fileA = pkgAInfo.packageEntryPointExports.get('@test/package-a');
+    const fileA = getEntryPoints(pkgAInfo).get('@test/package-a');
     assertDefined(fileA, '@test/package-a entry point missing on packageA');
     const aExport = findExport(fileA, 'A');
     assertDefined(aExport, 'A export missing on @test/package-a');
@@ -574,5 +570,141 @@ export type I = A;
       },
     });
     expectNoDuplicateExternalImporters(aExport.externallyImportedBy);
+  });
+});
+
+// An `import()` gives a module's namespace object, which holds its values and
+// none of its types, so a cross-package `import()` reaches an entry point's
+// runtime view. These build two packages in memory, a library and an app that
+// imports it, so the folder needn't exist.
+describe('What another package reaches in an entry point', () => {
+  const ROOT = join(import.meta.dirname, 'project', 'runtime-view');
+  const LIB_DIR = join(ROOT, 'lib');
+  const APP_DIR = join(ROOT, 'app');
+
+  function analyzePackage(
+    packageRootDir: string,
+    packageName: string,
+    sources: Record<string, string>,
+    entryPointFile?: string
+  ) {
+    const baseInfo: BasePackageInfo = {
+      files: new Map(),
+      packageName,
+      packageRootDir,
+      fixedAliases: {},
+      wildcardAliases: {},
+      availableThirdPartyDependencies: new Map(),
+    };
+    for (const [file, fileContents] of Object.entries(sources)) {
+      setFileDetails(
+        {
+          filePath: join(packageRootDir, file),
+          fileContents,
+          getEntryPointSpecifier: (filePath) =>
+            entryPointFile !== undefined &&
+            filePath === join(packageRootDir, entryPointFile)
+              ? packageName
+              : undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    return computeAnalyzedInfo(computeResolvedInfo(baseInfo));
+  }
+
+  // How many statements of the app reach each export and re-export of the
+  // library's entry point, keyed by the text of its statement
+  function analyzeRepo(
+    entryPointFile: string,
+    entryPoint: string,
+    app: string,
+    otherLibSources: Record<string, string> = {}
+  ) {
+    const lib = analyzePackage(
+      LIB_DIR,
+      'lib',
+      { ...otherLibSources, [entryPointFile]: entryPoint },
+      entryPointFile
+    );
+    computeRepoInfo(
+      new Map([
+        [LIB_DIR, lib],
+        [APP_DIR, analyzePackage(APP_DIR, 'app', { 'app.ts': app })],
+      ])
+    );
+    const fileDetails = lib.files.get(join(LIB_DIR, entryPointFile));
+    assertDefined(fileDetails, 'The entry point should be analyzed');
+    if (fileDetails.fileType !== 'code') {
+      throw new Error('The entry point should be a code file');
+    }
+    return Object.fromEntries(
+      [
+        ...fileDetails.exports,
+        ...fileDetails.singleReexports,
+        ...fileDetails.barrelReexports,
+      ].map((entry) => [
+        entryPoint.slice(...entry.statementNodeRange),
+        entry.externallyImportedBy.length,
+      ])
+    );
+  }
+
+  it('reaches value exports, and no type exports, through `import()`', () => {
+    expect(
+      analyzeRepo(
+        'index.ts',
+        `export const value = 1;\nexport interface Iface {}`,
+        `void import('lib');`
+      )
+    ).toEqual({ 'export const value = 1;': 1, 'export interface Iface {}': 0 });
+  });
+
+  it('reaches value re-exports, and no type re-exports, through `import()`', () => {
+    expect(
+      analyzeRepo(
+        'index.ts',
+        [
+          `export { value } from './impl';`,
+          `export type { Iface } from './impl';`,
+          `export type * as ns from './impl';`,
+        ].join('\n'),
+        `void import('lib');`,
+        { 'impl.ts': `export const value = 1;\nexport interface Iface {}` }
+      )
+    ).toEqual({
+      "export { value } from './impl';": 1,
+      "export type { Iface } from './impl';": 0,
+      "export type * as ns from './impl';": 0,
+    });
+  });
+
+  it('reaches every export of a declaration file through `import()`', () => {
+    // A declaration's type flags can't tell a value from a type: the parser
+    // flags `foo` as a type, though it describes a function
+    expect(
+      analyzeRepo(
+        'index.d.ts',
+        `export declare function foo(): void;\nexport interface Bar {}`,
+        `void import('lib');`
+      )
+    ).toEqual({
+      'export declare function foo(): void;': 1,
+      'export interface Bar {}': 1,
+    });
+  });
+
+  it('reaches both exports of a name with a value and a type through an import by name', () => {
+    expect(
+      analyzeRepo(
+        'index.ts',
+        `export const User = { name: '' };\nexport type User = typeof User;`,
+        `import { User } from 'lib';\nconsole.log(User);`
+      )
+    ).toEqual({
+      "export const User = { name: '' };": 1,
+      'export type User = typeof User;': 1,
+    });
   });
 });
