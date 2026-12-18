@@ -63,6 +63,23 @@ In this phase, where an import resolves depends only on its module specifier, th
 
 Details for the information computed in this stage can be viewed in the [types file for resolved information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/resolved.ts).
 
+### How a path names a file
+
+A relative module specifier, and an alias's target, name a file the way they do in TypeScript, tried against the files in the package:
+
+1. A name written with a code or declaration extension can name any file of its module format, tried in this order:
+   - `.js`, `.ts` and `.d.ts`: `.ts`, `.tsx`, `.js`, `.jsx`, `.d.ts`
+   - `.jsx` and `.tsx`: `.tsx`, `.ts`, `.jsx`, `.js`, `.d.ts`
+   - `.mjs`, `.mts` and `.d.mts`: `.mts`, `.mjs`, `.d.mts`
+   - `.cjs`, `.cts` and `.d.cts`: `.cts`, `.cjs`, `.d.cts`
+
+   So `./foo.js` names `foo.ts` when both `foo.js` and `foo.ts` exist, and `./x.ts` names `x.tsx` when only that exists. A name with any other extension is tried as written.
+
+2. Then the whole name with each of these added, in this order: `.ts`, `.tsx`, `.js`, `.jsx`, `.d.ts`, `.mts`, `.mjs`, `.cjs`, `.json`, `.css`, `.wasm`, `.node`. So a name with no extension never names a `.cts` file, names a file that isn't code only when no code file or declaration matches, and never names a file with any other extension, such as `logo.svg` for `./logo`.
+3. Last, the path as a folder, which names its index file, tried with the same extensions as step 2.
+
+A relative specifier that ends in `/`, `.` or `..`, and an alias whose target ends in `/`, name only a folder's index. A JavaScript file with a declaration beside it (`foo.js` with `foo.d.ts`, `foo.mjs` with `foo.d.mts`, `foo.cjs` with `foo.d.cts`) is one module: a specifier that names either file resolves to the JavaScript file, and rules read both.
+
 ## Phase 3: Import graph analysis
 
 This third phase traverses the import/export graph created in the second phase to determine the ultimate source of all imports/reexports. In addition, we store other useful pieces of information, such as collecting a list of every file that imports a specific export, and linking each import statement to a specific export statement.

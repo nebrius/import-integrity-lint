@@ -43,6 +43,8 @@ Example:
 
 Note: patterns with a single star after them will match any symbols/files that start with the symbol/filepath. An alias without a star matches only that module specifier, as written, so `"@lib/"` matches `@lib/` and not `@lib`. Its target names a folder when it ends with `/`, as in TypeScript.
 
+An alias's target names a file the way a relative import does (see [How a path names a file](../guide/how-it-works#how-a-path-names-a-file)), so a target of `./src/x.js` names `src/x.ts`. That differs from TypeScript in one case: a target written as a `.d.ts` beside a TypeScript file of the same name, such as `./x.d.ts` beside `x.ts`, names `x.ts`, where TypeScript takes the `.d.ts`.
+
 When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier is the package's own name or a subpath of it, the import reaches the [entry point](#entrypointfiles) with that specifier, as TypeScript tries the package's own name next. Otherwise, if the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
 
 ## `entryPointFiles`

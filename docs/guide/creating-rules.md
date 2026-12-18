@@ -61,9 +61,9 @@ Each ESM entry includes up to three AST node ranges. A range is the start and en
 - `moduleSpecifierNodeRange`, on every import and re-export, covers the module specifier as written, quotes and any query hint included (`'./bar?raw'`). For `import()` it covers the expression passed in, even when that isn't a string. Use it for a problem with the module a statement names, such as a package that isn't listed in `package.json`.
 - `symbolNodeRange` covers the names an entry writes: `foo` in `import { foo } from './bar'`, both names in `foo as baz`, `foo` in `export const foo = 1`, and `default` in `export default 1`. Use it for a problem with one name. A side effect import, `import()` and an `export *` with no name write no name, so they don't have it, and the types say so.
 
-An import or re-export statement that names several things, such as `import { a, b } from './bar'`, has an entry for each name, and every one of them has the same statement and module specifier ranges. A rule that reports a problem with the module once per entry reports the same thing once per name, unless it reports through [`createReporter`](#createreportercontext).
+An import or re-export statement that names several things, such as `import { a, b } from './bar'`, has an entry for each name, and every one of them has the same statement and module specifier ranges. A rule that reports a problem with the module once per entry reports the same thing once per name, unless it reports through [`createReporter`](#createreporter-context).
 
-See [`createReporter`](#createreportercontext) and [`getLocFromRange`](#getlocfromrangecontext-range) for more information on using ranges to report errors.
+See [`createReporter`](#createreporter-context) and [`getLocFromRange`](#getlocfromrange-context-range) for more information on using ranges to report errors.
 
 When creating a rule, you shouldn't traverse the AST yourself, since the AST has already been traversed for you. Each `context` callback should look something like this:
 
@@ -112,7 +112,7 @@ It takes the same `messageId`, `data` and `fix` as `context.report`. A rule abou
 
 ## `getLocFromRange(context, range)`
 
-As we read in the [`getESMInfo`](#getesminfocontext) section, Import Integrity provides AST ranges for reporting errors. `context.report` however doesn't accept ranges directly, so we need to convert it first, which `createReporter` does for you. `getLocFromRange` is a small wrapper around ESLint's built-in utilities for converting ranges to locations, which `context.report` _can_ accept. Reporting an error using this function looks like this:
+As we read in the [`getESMInfo`](#getesminfo-context) section, Import Integrity provides AST ranges for reporting errors. `context.report` however doesn't accept ranges directly, so we need to convert it first, which `createReporter` does for you. `getLocFromRange` is a small wrapper around ESLint's built-in utilities for converting ranges to locations, which `context.report` _can_ accept. Reporting an error using this function looks like this:
 
 ```js
 context.report({
@@ -127,7 +127,7 @@ Some rules may compute their own derived information that is also performance se
 
 ## `isNonTestFile(filePath)`
 
-A helper function to determine whether or not a given file path should be treated as a non-test file. It uses the default test-file patterns (`.test.`, `__test__`, and `__tests__`) plus any additional entries from `packageSettings.testFilePatterns`.
+A helper function to determine whether or not a given file path should be treated as a non-test file. It uses the default test file patterns, listed under [`testFilePatterns`](../configuration/package-level-options#testfilepatterns), plus any additional entries from `packageSettings.testFilePatterns`.
 
 Example:
 
