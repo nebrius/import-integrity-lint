@@ -2,6 +2,7 @@ import type {
   AnalyzedCodeFileDetails,
   AnalyzedPackageInfo,
 } from '../types/analyzed.js';
+import { exitWithInternalError } from '../util/error.js';
 import { getRuntimeView } from './computeAnalyzedInfo.js';
 
 /**
@@ -10,32 +11,28 @@ import { getRuntimeView } from './computeAnalyzedInfo.js';
 export function computeRepoInfo(
   analyzedPackageInfos: Map<string, AnalyzedPackageInfo>
 ) {
-  // Each entry point file by the specifier other packages import it with. Its
-  // path goes with it, since that is how `getRuntimeView` tells a declaration
-  // file.
+  // Each entry point file by the specifier other packages import it with,
+  // from the index that phase 2 resolves a package's own name through, so an
+  // import of a specifier from another package reaches the same file as one
+  // from the package itself. Its path goes with it, since that is how
+  // `getRuntimeView` tells a declaration file.
   const packageImportMap = new Map<
     string,
     { entryPointPath: string; entryPointDetails: AnalyzedCodeFileDetails }
   >();
-
-  // Initialize the package dependencies map
   for (const [, analyzedPackageInfo] of analyzedPackageInfos) {
-    if (!analyzedPackageInfo.packageName) {
-      continue;
-    }
     for (const [
+      specifier,
       entryPointPath,
-      entryPointDetails,
-    ] of analyzedPackageInfo.files) {
-      if (
-        entryPointDetails.fileType === 'code' &&
-        entryPointDetails.entryPointSpecifier
-      ) {
-        packageImportMap.set(entryPointDetails.entryPointSpecifier, {
-          entryPointPath,
-          entryPointDetails,
-        });
+    ] of analyzedPackageInfo.entryPointPathBySpecifier) {
+      const entryPointDetails = analyzedPackageInfo.files.get(entryPointPath);
+      /* istanbul ignore if */
+      if (entryPointDetails?.fileType !== 'code') {
+        exitWithInternalError(
+          `Entry point ${entryPointPath} is not a code file in the package info`
+        );
       }
+      packageImportMap.set(specifier, { entryPointPath, entryPointDetails });
     }
   }
 
@@ -72,6 +69,8 @@ export function computeRepoInfo(
         ...importingDetails.barrelImports,
         ...importingDetails.dynamicImports,
       ]) {
+        // A package's import of its own name resolves as first party, so an
+        // entry point here is always another package's
         if (importEntry.resolvedModuleType !== 'thirdParty') {
           continue;
         }

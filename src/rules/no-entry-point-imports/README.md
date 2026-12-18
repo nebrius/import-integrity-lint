@@ -54,6 +54,10 @@ import { internalValue } from './c';
 
 ## Behavior
 
+### The package's own name
+
+An import of the package's own name, or of a subpath of it, reaches the entry point with that specifier, as Node.js and TypeScript resolve it through the package's `exports`. So with `"name": "my-package"` in `package.json`, `import { publicApi } from 'my-package'` in `b.ts` is reported like `import { publicApi } from './a'`.
+
 ### Dynamic imports are excluded
 
 Dynamic imports of entry-point files (`import('./a')`) are not flagged. Their dynamic nature means they don't contribute to bundle bloat and can't cause deadlocks in circular dependencies the same way static imports do.

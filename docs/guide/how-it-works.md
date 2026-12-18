@@ -53,13 +53,13 @@ This phase goes through every import/reexport entry from the first phase and res
 Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or third party) in a very specific order:
 
 1. A built-in module that has a fixed name: one of Node.js's, as reported by `builtinModules` in the `node:module` module, or any `node:` specifier, or Bun's `bun`
-2. A file within the current `packageRootDir`, aka first party, through a relative path or an alias
+2. A file within the current `packageRootDir`, aka first party, through a relative path, an alias, or the package's own name, which reaches the entry point with that specifier
 3. A built-in module that a runtime or bundler plugin provides: any other specifier with a prefix that no alias claimed, such as `bun:test`, `astro:content` or `virtual:pwa-register`, since no package name can contain a colon. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in.
 4. A third party module
 
 Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move third party module resolution to the end, and can "default" to imports being third party imports if not found in memory (the only case where file-system lookups are usually needed).
 
-In this phase, where an import resolves depends only on its module specifier, the set of files in the package, the aliases, and the dependencies listed in `package.json` files (an alias that points at no file gives way to a listed package). Editing a code file changes none of these, so an edit only re-resolves that file's own imports. Adding or deleting a file, or changing the dependencies in a `package.json` file, can change where other files' imports resolve, so it re-resolves every file. The edit is by far the more common case, so caching still measurably improves performance in this phase.
+In this phase, where an import resolves depends only on its module specifier, the set of files in the package, the aliases, the entry point files, and the dependencies listed in `package.json` files (an alias that points at no file gives way to the package's own name and to a listed package). Editing a code file changes none of these, so an edit only re-resolves that file's own imports. Adding or deleting a file, making a file an entry point or no longer one, or changing the dependencies in a `package.json` file, can change where other files' imports resolve, so it re-resolves every file. The edit is by far the more common case, so caching still measurably improves performance in this phase.
 
 Details for the information computed in this stage can be viewed in the [types file for resolved information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/resolved.ts).
 

@@ -754,6 +754,84 @@ it('Resolves a fixed alias to its target after the target is renamed', () => {
   _testOnlyResetPackageInfo();
 });
 
+it("Resolves the package's own name to its entry point as the entry point comes and goes", () => {
+  // The entry point is new.ts, which the cleanup after each test deletes
+  const settings: ParsedPackageSettings = {
+    ...packageSettings,
+    entryPoints: [{ type: 'static', subPath: '.', filePath: './new.ts' }],
+  };
+  const CONSUMER = join(TEST_PACKAGE_DIR, 'consumer.ts');
+  function addInEditor(filePath: string, fileContents: string) {
+    updateCacheForFile({
+      filePath,
+      fileContents,
+      packageSettings: settings,
+    });
+  }
+  function syncFromDisk(
+    changes: Parameters<typeof updateCacheFromFileSystem>[0]['changes']
+  ) {
+    updateCacheFromFileSystem({
+      repoRootDir: settings.repoRootDir,
+      packageRootDir: settings.packageRootDir,
+      changes,
+      packageJsons: [],
+      packageSettings: settings,
+      operationStart: Date.now(),
+    });
+  }
+  function getSelfImport() {
+    return getCodeFile(CONSUMER).singleImports[0];
+  }
+
+  _testOnlyResetPackageInfo();
+  initializePackage(settings);
+  addInEditor(CONSUMER, `import { x } from 'singlerepo';\nconsole.log(x);`);
+  expect(getSelfImport()).toMatchObject({
+    resolvedModuleType: 'firstPartyOther',
+    resolvedModulePath: undefined,
+  });
+
+  // First seen in the editor
+  addInEditor(FILE_TS_NEW, 'export const x = 1;');
+  expect(getSelfImport()).toMatchObject({
+    resolvedModuleType: 'firstPartyCode',
+    resolvedModulePath: FILE_TS_NEW,
+    rootModulePath: FILE_TS_NEW,
+  });
+
+  // An edit to the importing file re-resolves only its own imports
+  addInEditor(
+    CONSUMER,
+    `import { x as y } from 'singlerepo';\nconsole.log(y);`
+  );
+  expect(getSelfImport()).toMatchObject({
+    importAlias: 'y',
+    resolvedModuleType: 'firstPartyCode',
+    resolvedModulePath: FILE_TS_NEW,
+  });
+
+  // Deleted on disk
+  syncFromDisk({ added: [], modified: [], deleted: [FILE_TS_NEW] });
+  expect(getSelfImport()).toMatchObject({
+    resolvedModuleType: 'firstPartyOther',
+    resolvedModulePath: undefined,
+  });
+
+  // Added on disk
+  writeFileSync(FILE_TS_NEW, 'export const x = 1;');
+  syncFromDisk({
+    added: [{ filePath: FILE_TS_NEW, latestUpdatedAt: Date.now() }],
+    modified: [],
+    deleted: [],
+  });
+  expect(getSelfImport()).toMatchObject({
+    resolvedModuleType: 'firstPartyCode',
+    resolvedModulePath: FILE_TS_NEW,
+  });
+  _testOnlyResetPackageInfo();
+});
+
 it('Re-resolves every file when a dependency list changes', () => {
   // A catch-all alias claims every bare specifier, and one with no file behind
   // it gives way to a package listed in package.json

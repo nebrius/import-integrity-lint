@@ -81,6 +81,7 @@ Every `package.json` in a folder that contains the importing file is consulted, 
   - Bun's `bun`. Bun's documentation has projects install `@types/bun`, not `bun`.
   - Any specifier with a prefix, such as `bun:test`, `astro:content`, `cloudflare:workers` or `virtual:pwa-register`. Runtimes and bundler plugins name the modules they provide this way, and no package name can contain a colon. An alias whose key has a prefix still applies.
 - **URLs**: `http:`, `https:`, `file:` and `data:`.
+- **The package's own name**, such as `my-package` or `my-package/utils` inside `my-package`. Node.js and TypeScript resolve it through the package's own `exports`, so Import Integrity resolves it to the [entry point](../../configuration/package-level-options#entrypointfiles) with that specifier, and other rules check it as they check an import of that file by path. A subpath that no entry point has names no file, which TypeScript reports.
 - **An empty module specifier.** [`no-unresolved-imports`](../no-unresolved-imports) reports it with its own message.
 - **A query hint**, such as `?worker` in `some-pkg?worker`. Only the part before it names the package.
 

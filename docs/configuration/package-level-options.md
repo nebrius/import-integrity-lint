@@ -43,7 +43,7 @@ Example:
 
 Note: patterns with a single star after them will match any symbols/files that start with the symbol/filepath. An alias without a star matches only that module specifier, as written, so `"@lib/"` matches `@lib/` and not `@lib`. Its target names a folder when it ends with `/`, as in TypeScript.
 
-When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
+When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier is the package's own name or a subpath of it, the import reaches the [entry point](#entrypointfiles) with that specifier, as TypeScript tries the package's own name next. Otherwise, if the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
 
 ## `entryPointFiles`
 
@@ -52,6 +52,8 @@ Type: `Record<string, string>`
 Default: package.json entry points under certain conditions, else `{}`
 
 Files representing your package's public API — the set of files whose exports are intended to be consumed by code outside this package. All exports from any matching file are treated as entry points and are exempted from unused-export analysis within the package.
+
+Entry points also decide what an import of the package's own name reaches. As Node.js and TypeScript resolve it through `exports`, `my-package` or `my-package/utils` inside `my-package` resolves to the entry point with that specifier, and names no file when there is none.
 
 `entryPointFiles` is specified as an object of subpaths to files, like the `exports` field in `package.json` (without conditions), including the use of `*` as a wildcard. See the [Node.js package entry points documentation](https://nodejs.org/api/packages.html#package-entry-points) for more info. Note the [limitation on entry-point patterns with more than one wildcard](../guide/faq.html#entry-point-patterns-with-multiple-wildcards-are-not-supported).
 

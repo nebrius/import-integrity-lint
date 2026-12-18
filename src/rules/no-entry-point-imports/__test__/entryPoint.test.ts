@@ -131,6 +131,28 @@ ruleTester.run('no-entry-point-imports', noEntryPointImports, {
         },
       },
     },
+    // The package's own name resolves to the entry point, so an import by
+    // it is an import of the entry point
+    {
+      code: `import { a } from '@test/no-entry-point-imports';\nimport '@test/no-entry-point-imports';\n\nconsole.log(a);\n`,
+      filename: FILE_B,
+      errors: [
+        {
+          messageId: 'noEntryPointImports',
+          line: 1,
+          column: 10,
+          endColumn: 11,
+        },
+        { messageId: 'noEntryPointImports', line: 2 },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+          entryPointFiles: { '.': `./${FILE_A_ENTRY_POINT}` },
+        },
+      },
+    },
     // A namespace import takes the whole module, so it is reported at the
     // module specifier, on the line it is on
     {

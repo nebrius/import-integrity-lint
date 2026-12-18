@@ -340,9 +340,11 @@ export function updateCacheFromFileSystem({
 
   // Read each added or modified file again, unless the editor read it after it
   // was last saved. A file whose entry changes type (a new file, or one that
-  // parses for the first time) can move where any file's imports resolve, as a
-  // deleted file can. Any other change moves only the file's own.
+  // parses for the first time) or entry point can move where any file's
+  // imports resolve, as a deleted file can. Any other change moves only the
+  // file's own.
   let numTypeChanges = 0;
+  let numEntryPointChanges = 0;
   const filesToResolve: string[] = [];
   const getEntryPointSpecifier = getGetEntryPointSpecifier({
     packageRootDir: packageSettings.packageRootDir,
@@ -381,6 +383,8 @@ export function updateCacheFromFileSystem({
       // the time between saves or between an AI's edits.
       if (change === 'fileType') {
         numTypeChanges++;
+      } else if (change === 'entryPointSpecifier') {
+        numEntryPointChanges++;
       } else {
         filesToResolve.push(filePath);
       }
@@ -394,7 +398,12 @@ export function updateCacheFromFileSystem({
   // every file too
   // TODO: it's probably possible to do a more performant+surgical recomputation
   const resolveStart = performance.now();
-  if (numDeletes || numTypeChanges || numDependencyChanges) {
+  if (
+    numDeletes ||
+    numTypeChanges ||
+    numEntryPointChanges ||
+    numDependencyChanges
+  ) {
     resolvedPackageInfo = computeResolvedInfo(basePackageInfo);
     resolvedPackageInfos.set(packageRootDir, resolvedPackageInfo);
   } else {
@@ -408,6 +417,7 @@ export function updateCacheFromFileSystem({
   if (
     numDeletes ||
     numTypeChanges ||
+    numEntryPointChanges ||
     filesToResolve.length ||
     numDependencyChanges
   ) {
@@ -429,7 +439,7 @@ export function updateCacheFromFileSystem({
         ? ` for ${getRelativePathFromRoot(repoRootDir, packageRootDir)}`
         : '';
     debug(
-      `Synchronized changes${packageLabel} from filesystem (deleted=${numDeletes.toLocaleString()} typeChanged=${numTypeChanges.toLocaleString()} modified=${filesToResolve.length.toLocaleString()} dependencyLists=${numDependencyChanges.toLocaleString()}):`
+      `Synchronized changes${packageLabel} from filesystem (deleted=${numDeletes.toLocaleString()} typeChanged=${numTypeChanges.toLocaleString()} entryPointChanged=${numEntryPointChanges.toLocaleString()} modified=${filesToResolve.length.toLocaleString()} dependencyLists=${numDependencyChanges.toLocaleString()}):`
     );
     debug(
       `  total:         ${formatMilliseconds(analyzeEnd - operationStart)}`
@@ -552,11 +562,14 @@ export function updateCacheForFile({
       updateResolvedInfoForFile(filePath, basePackageInfo, resolvedPackageInfo);
       break;
     }
-    case 'fileType': {
+    case 'fileType':
+    case 'entryPointSpecifier': {
       // A new file can change where other files' imports resolve, e.g.
       // `foo.ts` created beside `foo.js` takes over `./foo.js`, and so can one
-      // that parses for the first time, so every import is resolved again, as
-      // when the filesystem sync sees an added file.
+      // that parses for the first time, or one that becomes another entry
+      // point, which an import of the package's own name reaches. So every
+      // import is resolved again, as when the filesystem sync sees an added
+      // file.
       // TODO: like the filesystem sync, this could recompute only the imports
       // whose last path segment could name the file
       resolvedPackageInfo = computeResolvedInfo(basePackageInfo);

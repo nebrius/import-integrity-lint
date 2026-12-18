@@ -1,13 +1,16 @@
-import { existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   getEntryPoints,
   type StrippedAnalyzedFileDetails,
 } from '../../../__test__/util.js';
-import { getPackageCacheEntryForFile } from '../../../settings/settings.js';
+import {
+  getPackageCacheEntryForFile,
+  type ParsedPackageSettings,
+} from '../../../settings/settings.js';
 import type {
   AnalyzedCodeFileDetails,
   AnalyzedOtherFileDetails,
@@ -963,4 +966,141 @@ console.log(one);
       (e) => e.importEntry.type === 'singleImport'
     ) ?? [];
   expect(singleImporters).toHaveLength(0);
+});
+
+// A file that becomes an entry point while the editor runs, because the
+// settings changed, gets its specifier when it is next read. The package is
+// resolved again then, so the index of entry points has the file, another
+// package's import reaches it, and so does an import of the package's own name.
+describe('A file that becomes an entry point', () => {
+  const SELF_IMPORTER = join(PACKAGE_ONE_DIR, 'self.ts');
+
+  function withEntryPoint(
+    settings: ParsedPackageSettings,
+    subPath: string,
+    filePath: string
+  ): ParsedPackageSettings {
+    return {
+      ...settings,
+      entryPoints: [
+        ...settings.entryPoints,
+        { type: 'static', subPath, filePath },
+      ],
+    };
+  }
+
+  // packageTwo imports the specifier, and packageOne imports its own name,
+  // both seen in the editor while the file is not yet an entry point
+  function addImporters(
+    specifier: string,
+    name: string,
+    packageOneSettings: ParsedPackageSettings,
+    packageTwoSettings: ParsedPackageSettings
+  ) {
+    const fileContents = `import { ${name} } from '${specifier}';\nconsole.log(${name});\n`;
+    updateCacheForFile({
+      filePath: FILE_TS_NEW_PKG2,
+      fileContents,
+      packageSettings: packageTwoSettings,
+    });
+    updateCacheForFile({
+      filePath: SELF_IMPORTER,
+      fileContents,
+      packageSettings: packageOneSettings,
+    });
+  }
+
+  function getSelfImport() {
+    const selfImporter =
+      getPackageInfo(PACKAGE_ONE_DIR).files.get(SELF_IMPORTER);
+    assertCodeFile(selfImporter, 'The importer should be a code file');
+    return selfImporter.singleImports[0];
+  }
+
+  // What reaches the entry point: the index's path for its specifier, the
+  // files of other packages that import the name, and the file the package's
+  // own import of it resolves to
+  function readEntryPoint(specifier: string, filePath: string, name: string) {
+    const pkg1Info = getPackageInfo(PACKAGE_ONE_DIR);
+    const fileDetails = pkg1Info.files.get(filePath);
+    assertCodeFile(fileDetails, 'The entry point should be a code file');
+    const exportEntry = fileDetails.exports.find(
+      (entry) => entry.exportName === name
+    );
+    assertDefined(exportEntry, `The entry point should export ${name}`);
+    return {
+      indexed: pkg1Info.entryPointPathBySpecifier.get(specifier),
+      externalImporters: exportEntry.externallyImportedBy.map(
+        (importer) => importer.filePath
+      ),
+      selfImport: getSelfImport().resolvedModulePath,
+    };
+  }
+
+  // An edit that only moves the statements is enough
+  it('is found when the editor reads it', () => {
+    const { packageOneSettings, packageTwoSettings } = initialize();
+    const settings = withEntryPoint(packageOneSettings, './b', './b.ts');
+    addImporters('@test/package-one/b', 'b', settings, packageTwoSettings);
+    expect(getSelfImport().resolvedModulePath).toBeUndefined();
+
+    updateCacheForFile({
+      filePath: FILE_B,
+      fileContents: `// A comment that moves every statement\n${readFileSync(FILE_B, 'utf-8')}export const b = 1;\n`,
+      packageSettings: settings,
+    });
+    expect(readEntryPoint('@test/package-one/b', FILE_B, 'b')).toEqual({
+      indexed: FILE_B,
+      externalImporters: [FILE_TS_NEW_PKG2],
+      selfImport: FILE_B,
+    });
+  });
+
+  it('is found when the filesystem sync reads it', () => {
+    const { packageOneSettings, packageTwoSettings } = initialize();
+    function syncFileFromDisk(
+      settings: ParsedPackageSettings,
+      change: 'added' | 'modified'
+    ) {
+      const changes = { added: [], modified: [], deleted: [] };
+      updateCacheFromFileSystem({
+        repoRootDir: settings.repoRootDir,
+        packageRootDir: settings.packageRootDir,
+        changes: {
+          ...changes,
+          [change]: [
+            { filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: Date.now() + 1000 },
+          ],
+        },
+        packageJsons: [],
+        packageSettings: settings,
+        operationStart: Date.now(),
+      });
+    }
+
+    // On disk before it is an entry point
+    writeFileSync(FILE_TS_NEW_PKG1, 'export const fresh = 1;\n');
+    syncFileFromDisk(packageOneSettings, 'added');
+    const settings = withEntryPoint(packageOneSettings, './new', './new.ts');
+    addImporters(
+      '@test/package-one/new',
+      'fresh',
+      settings,
+      packageTwoSettings
+    );
+    expect(getSelfImport().resolvedModulePath).toBeUndefined();
+
+    writeFileSync(
+      FILE_TS_NEW_PKG1,
+      'export const fresh = 1;\nexport const fresher = 2;\n'
+    );
+    syncFileFromDisk(settings, 'modified');
+    expect(
+      readEntryPoint('@test/package-one/new', FILE_TS_NEW_PKG1, 'fresh')
+    ).toEqual({
+      indexed: FILE_TS_NEW_PKG1,
+      externalImporters: [FILE_TS_NEW_PKG2],
+      selfImport: FILE_TS_NEW_PKG1,
+    });
+  });
 });

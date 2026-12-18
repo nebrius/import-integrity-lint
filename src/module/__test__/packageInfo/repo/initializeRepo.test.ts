@@ -707,4 +707,26 @@ describe('What another package reaches in an entry point', () => {
       'export type User = typeof User;': 1,
     });
   });
+
+  // An import of the package's own name is first party, so only the app's
+  // import is another package's
+  it("never counts a package's import of its own name", () => {
+    expect(
+      analyzeRepo(
+        'index.ts',
+        `export const value = 1;\nexport const other = 2;`,
+        `import { value } from 'lib';\nconsole.log(value);`,
+        {
+          'self.ts': [
+            `import { other } from 'lib';`,
+            `import * as all from 'lib';`,
+            `console.log(other, all, import('lib'));`,
+          ].join('\n'),
+        }
+      )
+    ).toEqual({
+      'export const value = 1;': 1,
+      'export const other = 2;': 0,
+    });
+  });
 });

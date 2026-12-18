@@ -1,0 +1,6 @@
+{
+  "name": "cycle-self-name",
+  "exports": {
+    ".": "./index.ts"
+  }
+}

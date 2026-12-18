@@ -327,6 +327,31 @@ export type * as e1star from '../e/e1';`,
     },
   ],
   invalid: [
+    // The package's own name resolves to its entry point, so a restriction on
+    // the entry point's path applies to an import by the name
+    {
+      code: `import { b } from 'restricted-fixture';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'restrictedImport' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+          entryPointFiles: { '.': './b.ts' },
+        },
+      },
+      options: [
+        {
+          rules: [
+            {
+              type: 'first-party',
+              filepath: './b.ts',
+              denied: [/a\.ts$/],
+            },
+          ],
+        },
+      ],
+    },
     // A problem with the module a statement names is reported once, however
     // many names the statement imports
     {

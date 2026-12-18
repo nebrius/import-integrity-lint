@@ -6,7 +6,7 @@ Ensures entry point exports are imported by other packages in a monorepo.
 
 ## Rule Details
 
-`no-unused-package-exports` looks at all exports in [entry point files](../../configuration/package-level-options#entrypointfiles) and analyzes whether any other package in the monorepo imports them. An export is considered used if it is imported by at least one other package.
+`no-unused-package-exports` looks at all exports in [entry point files](../../configuration/package-level-options#entrypointfiles) and analyzes whether any other package in the monorepo imports them. An export is considered used if it is imported by at least one other package. A package's import of its own name, such as `import { x } from 'my-package'` inside `my-package`, doesn't count, since no other package imports it.
 
 This is the cross-package counterpart to [`no-unused-exports`](../no-unused-exports). Where `no-unused-exports` checks whether a package's internal exports are imported within the same package, `no-unused-package-exports` checks whether the package's public-API exports are imported by other packages.
 

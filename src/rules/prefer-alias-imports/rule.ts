@@ -11,7 +11,6 @@ import {
   getWildcardAliasesContaining,
 } from '../../util/alias.js';
 import { getTextForRange, isRelativeSpecifier } from '../../util/code.js';
-import { exitWithInternalError } from '../../util/error.js';
 import {
   convertToUnixishPath,
   splitPathIntoSegments,
@@ -38,13 +37,17 @@ function isEmpty(table: Record<string, string>) {
   return true;
 }
 
-// The file each fixed alias names, found by resolving the alias as an import,
-// so it is the file an import through the alias reaches. An alias that reaches
-// no file, such as one named after a Node builtin, stays out and can't hide
-// another alias for the same file. The first alias for a file wins. No alias
-// key is a relative path, so where it is resolved from changes only whether a
-// name with no file behind it is a listed package, and it names no file either
-// way.
+// The file each fixed alias names, found by resolving the alias as an import
+// with the package's own name left out, so it is the file the alias's target
+// reaches. An alias that reaches no file, such as one named after a Node
+// builtin, stays out and can't hide another alias for the same file. So does
+// an alias keyed on the package's own name with no file behind it, such as a
+// tsconfig `paths` entry into build output. An import through it reaches the
+// entry point, but TypeScript reads the alias's target once that exists, so a
+// relative import rewritten to it could change the file TypeScript reads. The
+// first alias for a file wins. No alias key is a relative path, so
+// where it is resolved from changes only whether a name with no file behind it
+// is a listed package, and it names no file either way.
 //
 // The map depends only on the fixed aliases and on which files the package
 // has. A package info never gains or loses a file, since a change to the set
@@ -59,10 +62,11 @@ function getFixedAliasByFile(packageInfo: AnalyzedPackageInfo) {
   let fixedAliasByFile = fixedAliasByFileCache.get(packageInfo);
   if (fixedAliasByFile === undefined) {
     const { fixedAliases, packageRootDir } = packageInfo;
+    const withoutOwnName = { ...packageInfo, packageName: undefined };
     fixedAliasByFile = new Map();
     for (const alias of Object.keys(fixedAliases)) {
       const file = resolveModuleSpecifier(
-        packageInfo,
+        withoutOwnName,
         packageRootDir,
         alias
       ).resolvedModulePath;
@@ -321,13 +325,13 @@ export const preferAliasImports = createRule<
         }
 
         // The path the specifier names through the alias it was written with,
-        // which need not be the alias that decided locality
+        // which need not be the alias that decided locality. A specifier that
+        // no alias claims, though it reaches a file, is the package's own
+        // name, which this rule leaves as written, since it rewrites only
+        // aliases.
         const aliasTarget = getAliasTarget(moduleSpecifier, packageInfo);
-        /* istanbul ignore if */
         if (aliasTarget === undefined) {
-          exitWithInternalError(
-            `Module specifier ${moduleSpecifier} resolved as first party through no alias`
-          );
+          continue;
         }
         const newSpecifier = toDotRelativePath(
           relative(dirname(context.filename), aliasTarget)

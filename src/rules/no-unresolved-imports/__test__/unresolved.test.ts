@@ -190,6 +190,18 @@ export * from 'unknown';`,
         },
       },
     },
+    // The package's own name resolves to its entry point, a.ts, which is
+    // linted here with an export of its own
+    {
+      code: `export const own = 1;\nimport { own as again } from '@test/one';\nconsole.log(again);`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [
@@ -199,6 +211,19 @@ export * from 'unknown';`,
       code: `import { x, y } from ''`,
       filename: FILE_A,
       errors: [{ messageId: 'emptyModuleSpecifier' }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // The package's own name resolves to its entry point, a.ts, so a name
+    // that a.ts doesn't export is checked like one imported by path
+    {
+      code: `export const own = 1;\nimport { missing } from '@test/one';\nconsole.log(missing);`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noUnresolvedImports', data: { name: 'missing' } }],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,

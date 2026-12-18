@@ -73,6 +73,20 @@ ruleTester.run('no-unlisted-dependencies', noUnlistedDependencies, {
       filename: FILE_A,
       settings: SETTINGS,
     },
+    // The package's own name resolves to its entry point (a.ts), as Node.js
+    // and TypeScript resolve it through `exports`, so it is not a dependency.
+    // A subpath that no entry point has names no file, which TypeScript
+    // reports.
+    {
+      code: `import { a } from '@unlisted/one';`,
+      filename: FILE_A,
+      settings: SETTINGS,
+    },
+    {
+      code: `import { a } from '@unlisted/one/internal';`,
+      filename: FILE_A,
+      settings: SETTINGS,
+    },
     // A query hint names no part of the package
     {
       code: `import worker from '@unlisted/two?worker';`,

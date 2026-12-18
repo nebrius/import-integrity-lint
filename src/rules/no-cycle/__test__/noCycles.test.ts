@@ -11,6 +11,11 @@ const SIMPLE_PACKAGE_DIR = join(PROJECT_ROOT, 'simple');
 const FILE_A = join(SIMPLE_PACKAGE_DIR, 'a.ts');
 
 const SIMPLE_SIDE_EFFECT_PACKAGE_DIR = join(PROJECT_ROOT, 'simple-side-effect');
+
+// helper.ts imports the package's own name, which resolves to the entry point,
+// index.ts, which re-exports helper.ts
+const SELF_NAME_PACKAGE_DIR = join(PROJECT_ROOT, 'self-name');
+const SELF_NAME_FILE_HELPER = join(SELF_NAME_PACKAGE_DIR, 'helper.ts');
 const SIDE_EFFECT_FILE_A = join(SIMPLE_SIDE_EFFECT_PACKAGE_DIR, 'a.ts');
 
 // Fixture for the order-independence regression. The graph contains two
@@ -42,6 +47,7 @@ const ruleTester = new RuleTester({
           'simple/*.ts*',
           'simple-side-effect/*.ts*',
           'overlapping/*.ts*',
+          'self-name/*.ts*',
         ],
       },
       tsconfigRootDir: PROJECT_ROOT,
@@ -87,6 +93,24 @@ export const a = 10;
   ],
 
   invalid: [
+    // A cycle through the package's own name is a cycle through its entry
+    // point
+    {
+      code: `import { version } from 'cycle-self-name';\n\nexport const helper = () => version;\n`,
+      filename: SELF_NAME_FILE_HELPER,
+      errors: [
+        {
+          messageId: 'noCycles',
+          data: { cyclePath: 'helper.ts → index.ts → helper.ts' },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: SELF_NAME_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // Reported at the module specifier, so a statement that spans lines is
     // reported on the specifier's line
     {

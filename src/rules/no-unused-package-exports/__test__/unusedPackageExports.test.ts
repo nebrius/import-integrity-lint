@@ -15,6 +15,8 @@ import { noUnusedPackageExports } from '../rule.js';
 // Package isolation:
 //   - packages/four: dedicated to the dynamic-import test so
 //     `await import('four')` cannot blanket-mark exports in other packages.
+//   - packages/eight: its entry point's export is imported only by eight's
+//     own self.ts, through the package's own name.
 //
 // The entryPointSpecifier early-return test targets packages/one/scratch.ts
 // (not internal.ts) so it doesn't disturb the reexport source.
@@ -46,6 +48,12 @@ const FILE_SEVEN_ENTRY = join(
   MONOREPO_ROOT_DIR,
   'packages',
   'seven',
+  'entry.ts'
+);
+const FILE_EIGHT_ENTRY = join(
+  MONOREPO_ROOT_DIR,
+  'packages',
+  'eight',
   'entry.ts'
 );
 
@@ -230,6 +238,18 @@ export const alsoScratch = 2;
   ],
 
   invalid: [
+    // A package's import of its own name is not another package's
+    {
+      code: `export const UsedBySelfOnly = 1;\n`,
+      filename: FILE_EIGHT_ENTRY,
+      errors: [
+        {
+          messageId: 'noUnusedPackageExports',
+          data: { name: 'UsedBySelfOnly' },
+        },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
     // The namespace object `import('four')` gives holds no types, so an
     // interface of four's entry point is not marked as used
     {

@@ -26,27 +26,57 @@ import { isListedDependency } from '../util/files.js';
 export function computeResolvedInfo(
   basePackageInfo: BasePackageInfo
 ): ResolvedPackageInfo {
+  const entryPointPathBySpecifier =
+    getEntryPointPathBySpecifier(basePackageInfo);
+  const resolutionInputs = { ...basePackageInfo, entryPointPathBySpecifier };
   const resolvedPackageInfo: ResolvedPackageInfo = {
     ...basePackageInfo,
     files: new Map(),
+    entryPointPathBySpecifier,
   };
   for (const [filePath, baseFileDetails] of basePackageInfo.files) {
     resolvedPackageInfo.files.set(
       filePath,
       baseFileDetails.fileType === 'code'
-        ? resolveFile(basePackageInfo, filePath, baseFileDetails)
+        ? resolveFile(resolutionInputs, filePath, baseFileDetails)
         : { fileType: 'other' }
     );
   }
   return resolvedPackageInfo;
 }
 
+// Each entry point file by its specifier, which a package's own name resolves
+// through. A file's specifier comes from its path and the package's settings
+// when the file is read, and only parsed code has one. The index changes only
+// when a file is added, deleted, parses for the first time, or is read with
+// another specifier, and each of those computes the resolved info again, so
+// the index always agrees with the files. Entry points changed in the
+// settings while the editor runs reach a file, and the index with it, when the
+// file is next read or ESLint is reloaded. When two files have one specifier,
+// the last wins.
+function getEntryPointPathBySpecifier(basePackageInfo: BasePackageInfo) {
+  const entryPointPathBySpecifier = new Map<string, string>();
+  for (const [filePath, fileDetails] of basePackageInfo.files) {
+    if (
+      fileDetails.fileType === 'code' &&
+      fileDetails.entryPointSpecifier !== undefined
+    ) {
+      entryPointPathBySpecifier.set(fileDetails.entryPointSpecifier, filePath);
+    }
+  }
+  return entryPointPathBySpecifier;
+}
+
 // Where an import resolves depends on its specifier, the files that exist,
-// the aliases, and the dependencies listed in package.json files (an alias
-// with no file behind it gives way to a listed package). Editing a code file
-// changes none of those, so an edit only re-resolves the edited file's own
-// imports. Adding or deleting a file, or changing a dependency list, is what
-// can move other files' imports, and that recomputes everything.
+// the aliases, the entry point files, and the dependencies listed in
+// package.json files (an alias with no file behind it gives way to the
+// package's own name and to a listed package). Editing a code file changes
+// none of those, so an edit only re-resolves the edited file's own imports.
+// Adding or deleting a file, changing a file's entry point, or changing a
+// dependency list, is what can move other files' imports, and that recomputes
+// everything. So when this runs, the
+// resolved info has the same files as the base info, and the edited file is
+// resolved against it, entry points included.
 export function updateResolvedInfoForFile(
   filePath: string,
   basePackageInfo: BasePackageInfo,
@@ -63,7 +93,7 @@ export function updateResolvedInfoForFile(
   }
   resolvedPackageInfo.files.set(
     filePath,
-    resolveFile(basePackageInfo, filePath, baseFileInfo)
+    resolveFile(resolvedPackageInfo, filePath, baseFileInfo)
   );
 }
 
@@ -73,7 +103,7 @@ export function updateResolvedInfoForFile(
  * patches resolved and analyzed entries by index from the base entries.
  */
 function resolveFile(
-  basePackageInfo: BasePackageInfo,
+  resolutionInputs: ResolutionInputs,
   filePath: string,
   baseFileDetails: BaseCodeFileDetails
 ): ResolvedCodeFileDetails {
@@ -84,7 +114,7 @@ function resolveFile(
   ) => ({
     ...statement,
     ...resolveModuleSpecifier(
-      basePackageInfo,
+      resolutionInputs,
       filePath,
       statement.moduleSpecifier
     ),
@@ -107,12 +137,14 @@ function resolveFile(
 }
 
 /**
- * What resolution reads from a package. The base, resolved and analyzed
- * package infos all fit, so a rule can resolve a specifier it is about to
- * write the same way the specifiers already written were resolved.
+ * What resolution reads from a package. The resolved and analyzed package
+ * infos fit, as does the base info with the index of its entry points, so a
+ * rule can resolve a specifier it is about to write the same way the
+ * specifiers already written were resolved.
  */
 type ResolutionInputs = Aliases &
-  Pick<BasePackageInfo, 'availableThirdPartyDependencies'> & {
+  Pick<BasePackageInfo, 'availableThirdPartyDependencies' | 'packageName'> &
+  Pick<ResolvedPackageInfo, 'entryPointPathBySpecifier'> & {
     files: Pick<Map<string, Pick<BaseFileDetails, 'fileType'>>, 'has' | 'get'>;
   };
 
@@ -148,15 +180,61 @@ export function resolveModuleSpecifier(
     };
   }
 
-  // A relative path is always first party. Anything else is first party only
-  // when an alias claims it. A relative specifier ending in `/`, `.` or `..`
-  // names only a folder, as in tsc. Resolving it drops that signal, so a
-  // trailing separator carries it on.
+  // A relative path is always first party. Anything else is first party when
+  // an alias claims it, or when it names the importing package itself. A
+  // relative specifier ending in `/`, `.` or `..` names only a folder, as in
+  // tsc. Resolving it drops that signal, so a trailing separator carries it
+  // on.
   const isRelative = isRelativeSpecifier(moduleSpecifier);
   const firstPartyPath = isRelative
     ? resolve(dirname(filePath), moduleSpecifier) +
       (/(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier) ? sep : '')
     : getAliasTarget(moduleSpecifier, packageInfo);
+
+  // Candidates are looked up in the files we analyze, so a path into a folder
+  // we don't analyze, such as `dist/` or a dot-folder, or outside the package,
+  // resolves to nothing. A path ending in a separator names only a folder,
+  // even beside a file of the same name. It ends in one for a relative
+  // specifier ending in `/`, `.` or `..`, and for an alias whose target ends
+  // in one, as an alias specifier ending in `/` under a `*` does. As in tsc, a
+  // `/` at the end of the key of an alias without a `*` plays no part.
+  const resolvedModulePath =
+    firstPartyPath === undefined
+      ? undefined
+      : findModuleFile(firstPartyPath, (candidate) =>
+          packageInfo.files.has(candidate)
+        );
+  if (resolvedModulePath !== undefined) {
+    return resolveFirstPartyFile(packageInfo, resolvedModulePath);
+  }
+  if (isRelative) {
+    return {
+      resolvedModuleType: 'firstPartyOther',
+      resolvedModulePath: undefined,
+    };
+  }
+
+  // The package's own name, or a subpath of it, reaches the entry point file
+  // with that specifier, as Node.js and TypeScript resolve it through the
+  // package's `exports`. An alias that reaches a file wins, as a tsconfig
+  // `paths` entry does in TypeScript, and one with no file behind it gives
+  // way, as TypeScript tries the package's own name before node_modules. A
+  // specifier that no entry point has names no file we analyze, such as a
+  // subpath that `exports` lacks or one whose file isn't code. A package with
+  // no name, or an empty one, has no entry points and names nothing.
+  const { packageName } = packageInfo;
+  if (
+    packageName &&
+    (moduleSpecifier === packageName ||
+      moduleSpecifier.startsWith(`${packageName}/`))
+  ) {
+    const entryPointPath =
+      packageInfo.entryPointPathBySpecifier.get(moduleSpecifier);
+    return entryPointPath === undefined
+      ? { resolvedModuleType: 'firstPartyOther', resolvedModulePath: undefined }
+      : resolveFirstPartyFile(packageInfo, entryPointPath);
+  }
+
   if (firstPartyPath === undefined) {
     // A specifier with a prefix that no alias claimed names a module a
     // runtime or bundler plugin provides (`bun:test`, `astro:content`,
@@ -177,43 +255,39 @@ export function resolveModuleSpecifier(
     };
   }
 
-  // Candidates are looked up in the files we analyze, so a path into a folder
-  // we don't analyze, such as `dist/` or a dot-folder, or outside the package,
-  // resolves to nothing. A path ending in a separator names only a folder,
-  // even beside a file of the same name. It ends in one for a relative
-  // specifier ending in `/`, `.` or `..`, and for an alias whose target ends
-  // in one, as an alias specifier ending in `/` under a `*` does. As in tsc, a
-  // `/` at the end of the key of an alias without a `*` plays no part.
-  const resolvedModulePath = findModuleFile(firstPartyPath, (candidate) =>
-    packageInfo.files.has(candidate)
-  );
-  if (!resolvedModulePath) {
-    // An alias with no file behind it gives way to a package listed in
-    // package.json, as TypeScript falls through to node_modules: `react` under
-    // a catch-all `*` alias, or a sibling workspace package under `@app/*`.
-    // Only listed packages fall through, since telling an installed package
-    // from a file we ignore (generated code, say) would mean reading the
-    // filesystem. A listed `@types/` package counts, so that
-    // no-unlisted-dependencies applies its own check for value imports.
-    if (
-      !isRelative &&
-      isListedDependency({
-        availableThirdPartyDependencies:
-          packageInfo.availableThirdPartyDependencies,
-        filePath,
-        specifier: moduleSpecifier,
-        countTypesPackage: true,
-      })
-    ) {
-      return {
-        resolvedModuleType: 'thirdParty',
-      };
-    }
+  // An alias with no file behind it gives way to a package listed in
+  // package.json, as TypeScript falls through to node_modules: `react` under
+  // a catch-all `*` alias, or a sibling workspace package under `@app/*`.
+  // Only listed packages fall through, since telling an installed package
+  // from a file we ignore (generated code, say) would mean reading the
+  // filesystem. A listed `@types/` package counts, so that
+  // no-unlisted-dependencies applies its own check for value imports.
+  if (
+    isListedDependency({
+      availableThirdPartyDependencies:
+        packageInfo.availableThirdPartyDependencies,
+      filePath,
+      specifier: moduleSpecifier,
+      countTypesPackage: true,
+    })
+  ) {
     return {
-      resolvedModuleType: 'firstPartyOther',
-      resolvedModulePath: undefined,
+      resolvedModuleType: 'thirdParty',
     };
   }
+  return {
+    resolvedModuleType: 'firstPartyOther',
+    resolvedModulePath: undefined,
+  };
+}
+
+/**
+ * The resolution of a statement that reaches a file we analyze.
+ */
+function resolveFirstPartyFile(
+  packageInfo: ResolutionInputs,
+  resolvedModulePath: string
+): Resolved {
   // A file is code here only once it parses. A code file the parser rejects
   // exists, but has no names to check, like a file that isn't code.
   if (packageInfo.files.get(resolvedModulePath)?.fileType !== 'code') {

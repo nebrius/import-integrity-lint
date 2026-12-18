@@ -93,6 +93,22 @@ const PAIR_ALIAS_SETTINGS = {
 
 ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
   valid: [
+    // A fixed alias keyed on the package's own name with no file behind it,
+    // such as a tsconfig `paths` entry into build output, is not offered for
+    // the entry point, since TypeScript reads the alias's target through it
+    {
+      code: `import { index } from '../index';\n`,
+      filename: FILE_BUTTON,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          alias: { 'prefer-alias-fixture': './dist/index.js' },
+          entryPointFiles: { '.': './src/index.ts' },
+          mode: 'fix',
+        },
+      },
+      options: [{ mode: 'always' }],
+    },
     // Already using alias
     {
       code: `import { Button } from '@/components/Button';\n`,
@@ -304,6 +320,18 @@ ruleTester.run('prefer-alias-imports (always)', preferAliasImports, {
 
 ruleTester.run('prefer-alias-imports (relative-if-local)', preferAliasImports, {
   valid: [
+    // The package's own name reaches an entry point local to the file through
+    // no alias, so there is no alias to rewrite
+    {
+      code: `import { components } from 'prefer-alias-fixture/components';\n`,
+      filename: FILE_BUTTON,
+      settings: {
+        'import-integrity': {
+          ...WILDCARD_SETTINGS['import-integrity'],
+          entryPointFiles: { './components': './src/components/index.ts' },
+        },
+      },
+    },
     // Relative into subdirectory within the same top-level alias folder — should NOT flag
     {
       code: `import { Label } from './internal/Label';\n`,

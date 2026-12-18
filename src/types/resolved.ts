@@ -53,6 +53,10 @@ export type Resolved =
        *
        * then `resolvedModulePath` is `/Users/bryan/myProject/src/bar/index.ts`
        *
+       * A specifier that names the importing package itself, such as
+       * `my-package` or `my-package/foo` in the package `my-package`, resolves
+       * to the entry point file with that specifier.
+       *
        * When the module is a JavaScript file with a sibling declaration file,
        * this is always the JavaScript file, since that is the module that runs
        * and the one aliases, restrictions, and entry points name. See
@@ -85,7 +89,9 @@ export type Resolved =
        * Note: value is `undefined` if the import can't be resolved, aka the
        * module specifier isn't valid. While the developer's intentions might
        * have been to import a code file, we don't know for sure. Pretending
-       * it's always a non-code file is safer.
+       * it's always a non-code file is safer. A specifier that names the
+       * importing package itself is one of these when no entry point file has
+       * that specifier.
        *
        * This is also how a dynamic import with no static specifier
        * (`import(someVariable)`) is recorded: there is nothing to resolve, so
@@ -144,4 +150,11 @@ export type ResolvedPackageInfo = Omit<BasePackageInfo, 'files'> & {
    * Mapping of _absolute_ file paths to file details
    */
   files: Map<string, ResolvedFileDetails>;
+
+  /**
+   * The _absolute_ path of each entry point file, by the specifier other
+   * packages import it with (its `entryPointSpecifier`), such as `my-package`
+   * or `my-package/foo`. A package with no name has none.
+   */
+  entryPointPathBySpecifier: Map<string, string>;
 };

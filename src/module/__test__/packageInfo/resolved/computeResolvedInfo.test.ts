@@ -796,7 +796,8 @@ it('Resolves an extensionless import when one code file shares a basename with a
 // single statement against them, and describe the result relative to that
 // folder: `x.ts`, `x.js + x.d.ts` for a module and the declaration it reads,
 // `unresolved` for first party with no file, or `third party` or `builtin`.
-// The package lists only `dependencies`.
+// The package is named `test` unless a test names it, has an entry point for
+// each layout file in `entryPoints`, and lists only `dependencies`.
 const LAYOUT_DIR = join(TEST_PACKAGE_DIR, 'layout');
 
 function resolveStatement(
@@ -807,14 +808,21 @@ function resolveStatement(
     fixedAliases = {},
     wildcardAliases = {},
     dependencies = [],
+    packageName,
+    entryPoints = {},
   }: {
     consumer?: string;
     fixedAliases?: Record<string, string>;
     wildcardAliases?: Record<string, string>;
     dependencies?: string[];
+    packageName?: string;
+    entryPoints?: Record<string, string>;
   } = {}
 ) {
   const baseInfo = makeBaseInfo();
+  if (packageName !== undefined) {
+    baseInfo.packageName = packageName;
+  }
   Object.assign(baseInfo.fixedAliases, fixedAliases);
   Object.assign(baseInfo.wildcardAliases, wildcardAliases);
   baseInfo.availableThirdPartyDependencies.clear();
@@ -824,7 +832,8 @@ function resolveStatement(
       {
         filePath: join(LAYOUT_DIR, file),
         fileContents: '',
-        getEntryPointSpecifier: () => undefined,
+        getEntryPointSpecifier: () =>
+          Object.hasOwn(entryPoints, file) ? entryPoints[file] : undefined,
         isExternallyImportedCheck: () => false,
       },
       baseInfo
@@ -1467,5 +1476,150 @@ describe('Builtins', () => {
         fixedAliases: { bun: join(LAYOUT_DIR, 'src', 'bun.ts') },
       })
     ).toBe('builtin from bun');
+  });
+});
+
+describe("The package's own name", () => {
+  // As Node.js and TypeScript resolve a package's own name through its
+  // `exports`, the name and its subpaths reach the entry point files
+  const LAYOUT = ['src/index.ts', 'src/feature.ts', 'src/internal.ts'];
+  const ENTRY_POINTS = {
+    'src/index.ts': 'test',
+    'src/feature.ts': 'test/feature',
+  };
+
+  it.each([
+    ['test', 'src/index.ts'],
+    ['test/feature', 'src/feature.ts'],
+    // A subpath that no entry point has, such as one `exports` leaves out,
+    // names no file
+    ['test/internal', 'unresolved'],
+    ['test/src/internal.ts', 'unresolved'],
+    // A package whose name only starts the same is another package
+    ['test-utils', 'third party'],
+    ['testing/feature', 'third party'],
+  ])('%s resolves to %s', (specifier, expected) => {
+    expect(
+      resolveStatement(LAYOUT, `import '${specifier}';`, {
+        entryPoints: ENTRY_POINTS,
+      })
+    ).toBe(expected);
+  });
+
+  it('names nothing in a package whose name is empty', () => {
+    expect(resolveStatement([], `import '/abs/x';`, { packageName: '' })).toBe(
+      'third party'
+    );
+  });
+
+  it('names no file in a package with no entry points', () => {
+    expect(resolveStatement(LAYOUT, `import 'test';`)).toBe('unresolved');
+  });
+
+  it('resolves a scoped name and its subpaths', () => {
+    const options = {
+      packageName: '@scope/test',
+      entryPoints: {
+        'src/index.ts': '@scope/test',
+        'src/feature.ts': '@scope/test/feature',
+      },
+    };
+    expect(resolveStatement(LAYOUT, `import '@scope/test';`, options)).toBe(
+      'src/index.ts'
+    );
+    expect(
+      resolveStatement(LAYOUT, `import '@scope/test/feature';`, options)
+    ).toBe('src/feature.ts');
+    expect(
+      resolveStatement(LAYOUT, `import '@scope/test-utils';`, options)
+    ).toBe('third party');
+  });
+
+  it('reads the declaration beside a JavaScript entry point', () => {
+    expect(
+      resolveStatement(['src/index.js', 'src/index.d.ts'], `import 'test';`, {
+        entryPoints: { 'src/index.js': 'test' },
+      })
+    ).toBe('src/index.js + src/index.d.ts');
+  });
+
+  it('gives way to an alias that reaches a file', () => {
+    expect(
+      resolveStatement([...LAYOUT, 'lib/index.ts'], `import 'test';`, {
+        entryPoints: ENTRY_POINTS,
+        fixedAliases: { test: join(LAYOUT_DIR, 'lib', 'index.ts') },
+      })
+    ).toBe('lib/index.ts');
+    expect(
+      resolveStatement(
+        [...LAYOUT, 'lib/feature.ts'],
+        `import 'test/feature';`,
+        {
+          entryPoints: ENTRY_POINTS,
+          wildcardAliases: { 'test/': join(LAYOUT_DIR, 'lib') + sep },
+        }
+      )
+    ).toBe('lib/feature.ts');
+  });
+
+  // As TypeScript tries the package's own name when a `paths` entry reaches
+  // no file, before it looks in node_modules
+  it('wins over an alias with no file behind it, and over a listed package', () => {
+    expect(
+      resolveStatement(LAYOUT, `import 'test';`, {
+        entryPoints: ENTRY_POINTS,
+        fixedAliases: { test: join(LAYOUT_DIR, 'dist', 'index.js') },
+      })
+    ).toBe('src/index.ts');
+    expect(
+      resolveStatement(LAYOUT, `import 'test/feature';`, {
+        entryPoints: ENTRY_POINTS,
+        wildcardAliases: { '': join(LAYOUT_DIR, 'nowhere') + sep },
+        dependencies: ['test'],
+      })
+    ).toBe('src/feature.ts');
+    expect(
+      resolveStatement(LAYOUT, `import 'test';`, {
+        entryPoints: ENTRY_POINTS,
+        dependencies: ['test'],
+      })
+    ).toBe('src/index.ts');
+  });
+
+  it("resolves an edited file's new import of the package", () => {
+    const baseInfo = makeBaseInfo();
+    for (const [file, specifier] of Object.entries(ENTRY_POINTS)) {
+      setFileDetails(
+        {
+          filePath: join(LAYOUT_DIR, file),
+          fileContents: 'export const a = 1;',
+          getEntryPointSpecifier: () => specifier,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const consumerPath = join(LAYOUT_DIR, 'consumer.ts');
+    const consumer = {
+      filePath: consumerPath,
+      getEntryPointSpecifier: () => undefined,
+      isExternallyImportedCheck: () => false,
+    };
+    setFileDetails({ ...consumer, fileContents: '' }, baseInfo);
+    const resolvedInfo = computeResolvedInfo(baseInfo);
+
+    setFileDetails(
+      { ...consumer, fileContents: `import { a } from 'test/feature';` },
+      baseInfo
+    );
+    updateResolvedInfoForFile(consumerPath, baseInfo, resolvedInfo);
+    const fileDetails = resolvedInfo.files.get(consumerPath);
+    if (fileDetails?.fileType !== 'code') {
+      throw new Error('The consumer should be a code file');
+    }
+    expect(fileDetails.singleImports[0]).toMatchObject({
+      resolvedModuleType: 'firstPartyCode',
+      resolvedModulePath: join(LAYOUT_DIR, 'src', 'feature.ts'),
+    });
   });
 });
