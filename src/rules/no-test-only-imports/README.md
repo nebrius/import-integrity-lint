@@ -108,7 +108,7 @@ An export is flagged by this rule if all of the following are true:
 4. The export is imported by at least one file, either directly by name or as a member of a namespace object (`import * as`, `import()`, or a barrel re-export in an entry-point file)
 5. Every file that imports it, directly or through a namespace, is a test file, and the export name is not prefixed with `_testOnly`
 
-A file is considered a test file based on filename and folder conventions (e.g. `.test.`, `.spec`, `__test__`). The full list of patterns, and how to add your own, is on the [`testFilePatterns`](../../configuration/package-level-options#testfilepatterns) page.
+A file is considered a test file based on filename and folder conventions (e.g. `.test.`, `.spec.`, `__test__`). The full list of patterns, and how to add your own, is on the [`testFilePatterns`](../../configuration/package-level-options#testfilepatterns) page.
 
 ## Limitations
 

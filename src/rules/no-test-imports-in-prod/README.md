@@ -17,7 +17,7 @@ All of these are usually mistakes, and all of them contribute to bundle size blo
 
 The last two checks skip type-only statements (`import type * as`, `export type * from`, and so on), since they are erased at compile time and expose nothing at runtime. The first two apply to type-only imports too: importing a test file, or naming a `_testOnly` symbol, is reported either way.
 
-A file is considered a test file based on filename and folder conventions (e.g. `.test.`, `.spec`, `__test__`). The full list of patterns, and how to add your own, is on the [`testFilePatterns`](../../configuration/package-level-options#testfilepatterns) page.
+A file is considered a test file based on filename and folder conventions (e.g. `.test.`, `.spec.`, `__test__`). The full list of patterns, and how to add your own, is on the [`testFilePatterns`](../../configuration/package-level-options#testfilepatterns) page.
 
 The `_testOnly` prefix is the corresponding mechanism for test helpers that need to live alongside production code. This rule enforces the constraint from the production side; the [`no-test-only-imports`](../no-test-only-imports) rule enforces the matching constraint from the test side, ensuring `_testOnly`-prefixed symbols are only imported by tests.
 

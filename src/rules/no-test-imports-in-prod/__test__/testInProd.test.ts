@@ -56,6 +56,21 @@ console.log(eHelper);
         },
       },
     },
+    // user.specification.ts only starts like `.spec.`, so it is a production
+    // file
+    {
+      code: `import { isActiveUser } from './user.specification';
+
+console.log(isActiveUser);
+`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // h.ts has both a production export and a `_testOnly` export. Importing
     // the production symbol by name is fine. Builtin and third party imports
     // are never checked.
@@ -261,6 +276,37 @@ console.log(dTest);
 `,
       filename: FILE_A,
       errors: [{ messageId: 'noTestImports' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // b.spec.ts is recognized as a test file via the `.spec.` default pattern
+    {
+      code: `import { bSpec } from './b.spec';
+
+console.log(bSpec);
+`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTestImports' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // Vitest's type tests are recognized via `.test-d.` and `.spec-d.`
+    {
+      code: `import { testTypes } from './types.test-d';
+import { specTypes } from './types.spec-d';
+
+console.log(testTypes, specTypes);
+`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noTestImports' }, { messageId: 'noTestImports' }],
       settings: {
         'import-integrity': {
           packageRootDir: TEST_PACKAGE_DIR,

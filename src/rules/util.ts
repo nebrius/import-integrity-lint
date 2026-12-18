@@ -263,9 +263,13 @@ async function initializeFileWatching(
   setTimeout(() => void refresh(), repoSettings.editorUpdateRate);
 }
 
+// Name patterns end in a dot, so `.spec.` matches `a.spec.ts` and not
+// `a.specification.ts`. `.test-d.` and `.spec-d.` are Vitest's type tests.
 const DEFAULT_TEST_FILE_PATTERNS = [
   '.test.',
-  '.spec',
+  '.spec.',
+  '.test-d.',
+  '.spec-d.',
   '__test__',
   '__tests__',
   '__fixture__',

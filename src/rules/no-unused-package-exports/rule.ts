@@ -1,33 +1,20 @@
-import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
-import { z } from 'zod';
-
 import { createReporter, createRule, getESMInfo } from '../util.js';
 
-const schema = z
-  .strictObject({
-    ignorePackages: z.array(z.string()).optional(),
-  })
-  .optional();
-type Options = z.infer<typeof schema>;
-
-export const noUnusedPackageExports = createRule<
-  [Options],
-  'noUnusedPackageExports'
->({
+export const noUnusedPackageExports = createRule({
   name: 'no-unused-package-exports',
   meta: {
     docs: {
       description:
         'Ensure entry point exports are imported elsewhere in the monorepo',
     },
-    schema: [schema.toJSONSchema() as JSONSchema4],
+    schema: [],
     fixable: undefined,
     type: 'problem',
     messages: {
       noUnusedPackageExports:
         'Entry point export "{{name}}" must be imported in another package',
     },
-    defaultOptions: [{ ignorePackages: [] }],
+    defaultOptions: [],
   },
   create(context) {
     const esmInfo = getESMInfo(context);
@@ -40,7 +27,7 @@ export const noUnusedPackageExports = createRule<
       return {};
     }
 
-    const { fileInfo, packageInfo } = esmInfo;
+    const { fileInfo } = esmInfo;
     /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
@@ -49,15 +36,6 @@ export const noUnusedPackageExports = createRule<
     // If this file doesn't have any entry points, then we can bail early and
     // avoid needing to do a more expensive filter.
     if (!fileInfo.entryPointSpecifier) {
-      return {};
-    }
-
-    // Check if this package is ignored, and if so bail
-    const { ignorePackages = [] } = context.options[0] ?? {};
-    if (
-      packageInfo.packageName &&
-      ignorePackages.includes(packageInfo.packageName)
-    ) {
       return {};
     }
 

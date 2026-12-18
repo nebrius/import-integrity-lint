@@ -41,9 +41,9 @@ intended — the fix belongs in the code, not in making the report disappear.
    no-test-only-imports violation, and a production import added to appease
    the linter is itself dead code.
 3. Never change the plugin's settings (`entryPointFiles`,
-   `externallyImportedFiles`) or rule options (no-unused-package-exports'
-   `ignorePackages`), and never disable a rule in config, to resolve a
-   violation. Those are human decisions — see the last section.
+   `externallyImportedFiles`) or rule options, and never disable a rule in
+   config, to resolve a violation. Those are human decisions — see the last
+   section.
 
 Also avoid `eslint-disable` comments for these rules: every violation has a
 purpose-built resolution below, a disable usually hides real dead code or a
@@ -243,8 +243,8 @@ when the correct resolution appears to be any of these maintainer decisions:
 
 - Declaring an export as public API (`entryPointFiles`) or a file as
   framework-consumed (`externallyImportedFiles`).
-- Exempting a published package from cross-package analysis
-  (no-unused-package-exports' `ignorePackages` option).
+- Exempting a published package from no-unused-package-exports, by turning
+  the rule off for that package's files in config.
 - Any other settings or rule-option change, disabling a rule in config, or an
   `eslint-disable` comment not sanctioned above.
 

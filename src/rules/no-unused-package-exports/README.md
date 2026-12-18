@@ -104,18 +104,34 @@ The [`no-unnamed-entry-point-exports`](../no-unnamed-entry-point-exports) rule m
 
 ### Options
 
-#### `ignorePackages`
-
-Type: `string[]`
-
-Default: `[]`
-
-An array of package names to ignore when checking for unused exports. Some monorepos have packages that are published publically, even though most packages are only used internally within the monorepo. When this happens, add the publicly published package names to this array to prevent the rule from flagging exports that are actually used by external consumers.
-
-The listed packages are still analyzed, and their imports still count as uses of other packages' exports. To leave a package out of analysis entirely, use the [`ignorePackages` setting](../../configuration/repo-level-options#ignorepackages) instead.
+This rule has no options.
 
 ### When not to use this rule
 
 This rule is only meaningful in a monorepo, so it's not enabled in the default `recommended` configuration. Enable it via `monorepoRecommended`.
 
-If you're in a monorepo but have a deliberately unused entry-point export (e.g. an API surface that external consumers will use but no in-monorepo package consumes), the cleanest fix is to remove the export from the entry point file rather than disabling the rule. If the value needs to remain in the package for some reason, make it a non-exported value, or export it from a non-entry-point file.
+In a package used only inside the monorepo, the cleanest fix for an entry point export that no other package imports is to remove the export from the entry point file rather than disabling the rule. If the value needs to remain in the package for some reason, make it a non-exported value, or export it from a non-entry-point file.
+
+#### Packages used outside the monorepo
+
+A package that is published, or otherwise used outside the monorepo, can have entry point exports that no package inside the monorepo imports. Turn the rule off for that package's files in your linter's config. In ESLint:
+
+```js
+import { defineConfig } from 'eslint/config';
+import importIntegrityPlugin from 'import-integrity-lint';
+
+export default defineConfig([
+  // ...
+  importIntegrityPlugin.configs.monorepoRecommended,
+  {
+    files: ['packages/public-sdk/**'],
+    rules: {
+      'import-integrity/no-unused-package-exports': 'off',
+    },
+  },
+]);
+```
+
+In Oxlint, an entry in `overrides` does the same, with `files` relative to the config file.
+
+The package is still analyzed, and its imports still count as uses of other packages' exports. To leave a package out of analysis entirely, use the [`ignorePackages` setting](../../configuration/repo-level-options#ignorepackages) instead.

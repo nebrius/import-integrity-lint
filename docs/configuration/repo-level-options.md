@@ -97,7 +97,7 @@ Ignoring a package has a trade-off: its imports are invisible to the rest of the
 
 A name that matches no workspace package is logged as a warning.
 
-This setting is unrelated to the [`ignorePackages` option of `no-unused-package-exports`](../rules/no-unused-package-exports/#ignorepackages), which still analyzes the listed packages and only exempts their entry-point exports from that one rule.
+To keep a package analyzed and exempt only its entry point exports from `no-unused-package-exports`, as for a package published outside the monorepo, turn that rule off for the package's files instead (see [Packages used outside the monorepo](../rules/no-unused-package-exports/#packages-used-outside-the-monorepo)).
 
 ## `mode`
 
