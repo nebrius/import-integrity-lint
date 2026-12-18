@@ -25,7 +25,7 @@ export const noUnusedPackageExports = createRule<
     type: 'problem',
     messages: {
       noUnusedPackageExports:
-        'Export point export "{{name}}" must be imported in another package',
+        'Entry point export "{{name}}" must be imported in another package',
     },
     defaultOptions: [{ ignorePackages: [] }],
   },

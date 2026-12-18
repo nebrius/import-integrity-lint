@@ -57,7 +57,7 @@ anywhere else, stop and ask (last section).
 Three messages look nearly identical but need different fixes — match the
 whole message, not the prefix: `must be imported in another file`
 (no-unused-exports, unused within the package), `must be imported by non-test
-files` (no-test-only-imports, used but only by tests), and `Export point
+files` (no-test-only-imports, used but only by tests), and `Entry point
 export ... must be imported in another package` (no-unused-package-exports,
 entry-point export unused across the monorepo).
 
@@ -213,7 +213,7 @@ A file declared as an entry point (or externally imported) exports nothing. If
 the file should export something, add the missing exports. If the declaration
 itself is stale, fixing it is a settings change — a human decision.
 
-### `Export point export "{{name}}" must be imported in another package` (no-unused-package-exports)
+### `Entry point export "{{name}}" must be imported in another package` (no-unused-package-exports)
 
 Monorepo-only: an entry-point export isn't imported by any other package. If
 it shouldn't be public, stop exporting it from the entry point. If the package
