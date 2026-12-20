@@ -3,19 +3,21 @@ import { extname, join, sep } from 'node:path';
 
 import type { BaseModuleSpecifierQuery } from '../types/base.js';
 
+const JAVASCRIPT_EXTENSIONS = ['.js', '.jsx', '.mjs', '.cjs'];
 const CODE_EXTENSIONS = [
   '.ts',
   '.tsx',
   '.mts',
   '.cts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
+  ...JAVASCRIPT_EXTENSIONS,
 ];
 
 export function isCodeFile(filePath: string) {
   return CODE_EXTENSIONS.includes(extname(filePath));
+}
+
+export function isJavaScriptFile(filePath: string) {
+  return JAVASCRIPT_EXTENSIONS.includes(extname(filePath));
 }
 
 const DECLARATION_EXTENSIONS = ['.d.ts', '.d.mts', '.d.cts'];

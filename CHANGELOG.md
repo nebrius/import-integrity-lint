@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+- Fixed `.js`, `.mjs` and `.cjs` files that contain JSX failing to parse, which hid their imports and exports from every rule. Projects with such files may see new reports
+
 ## 3.0.0 (2026-12-17)
 
 ### New features

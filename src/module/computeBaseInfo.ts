@@ -14,6 +14,7 @@ import type {
 import {
   getTextForRange,
   isCodeFile,
+  isJavaScriptFile,
   splitSpecifierQuery,
 } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
@@ -313,6 +314,13 @@ export function computeFileDetails({
   const fileContents = givenFileContents ?? readFileSync(filePath, 'utf-8');
   const result = parseSync(filePath, fileContents, {
     sourceType: 'module',
+    // A JavaScript file parses as JSX, which accepts every JavaScript program
+    // and reads it the same way, since JavaScript never starts an expression
+    // with `<`. Projects often write JSX in `.js` files, and tsc parses them
+    // the same way. A TypeScript file keeps the language its extension gives
+    // it, because `.tsx` rejects syntax that `.ts` accepts, such as the type
+    // assertion `<T>value`.
+    lang: isJavaScriptFile(filePath) ? 'jsx' : undefined,
     rawTransfer: RAW_TRANSFER,
   });
   if (result.errors.length) {

@@ -1099,6 +1099,33 @@ it('Records a source phase import as a side effect import', () => {
   );
 });
 
+// Every JavaScript extension parses as JSX, and a TypeScript extension keeps
+// its own language, so `<T>value` in a `.ts` file is a type assertion and not
+// JSX. As in tsc, `.mts` and `.cts` reject both.
+describe('Language of each extension', () => {
+  function fileTypeOf(extension: string, fileContents: string) {
+    return computeFileDetails({
+      filePath: join(TEST_PACKAGE_DIR, `newFile${extension}`),
+      fileContents,
+      getEntryPointSpecifier: () => undefined,
+      isExternallyImportedCheck: () => false,
+    }).fileType;
+  }
+
+  it.each(['.js', '.jsx', '.mjs', '.cjs', '.tsx'])(
+    'Parses JSX in a %s file',
+    (extension) => {
+      expect(
+        fileTypeOf(extension, `export const A = () => <div>{1}</div>;`)
+      ).toBe('code');
+    }
+  );
+
+  it('Parses a type assertion in a .ts file', () => {
+    expect(fileTypeOf('.ts', `export const a = <number>b;`)).toBe('code');
+  });
+});
+
 describe('Exports of one name', () => {
   // Each export of a file, by its name, its kind, and the text of its
   // statement and symbol
