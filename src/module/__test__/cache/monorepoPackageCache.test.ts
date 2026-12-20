@@ -8,6 +8,7 @@ import {
   type StrippedAnalyzedFileDetails,
 } from '../../../__test__/util.js';
 import {
+  getAllPackageSettings,
   getPackageSettingsForFile,
   type ParsedPackageSettings,
 } from '../../../settings/settings.js';
@@ -101,12 +102,14 @@ const EMPTY_CODE_FILE: StrippedAnalyzedFileDetails = {
 // derived from the populated cache so that downstream updateCacheForFile /
 // updateCacheFromFileSystem calls see real entry-point configuration.
 function initialize() {
-  initializeRepo({
-    filename: FILE_A,
-    settings: {
-      'import-integrity': { monorepoRootDir: MONOREPO_DIR },
-    },
-  });
+  initializeRepo(
+    getAllPackageSettings({
+      filename: FILE_A,
+      settings: {
+        'import-integrity': { monorepoRootDir: MONOREPO_DIR },
+      },
+    }).allPackageSettings
+  );
   const packageOneSettings = getPackageSettingsForFile(FILE_A);
   const packageTwoSettings = getPackageSettingsForFile(FILE_C);
   assertDefined(

@@ -150,7 +150,7 @@ function getKnownRepo(context: Pick<GenericContext, 'filename' | 'settings'>) {
 // A repo's settings, and the settings of all of its packages, are built the
 // first time a file of the repo is linted, and again after the repo is marked
 // for refresh
-export function getRepoSettings(
+function getRepoSettings(
   context: Pick<GenericContext, 'filename' | 'settings'>
 ): ParsedRepoSettings {
   const knownRepo = getKnownRepo(context);
@@ -209,17 +209,20 @@ export function getRepoSettings(
   return repoSettings;
 }
 
-// Every known package's settings, and the settings of the package the file is
-// in. A file in no known package is outside every package, which includes a
-// package added to a monorepo since its settings were built, until the editor's
-// file watcher marks the repo for refresh.
+// The settings of the file's repo, every known package's settings, and the
+// settings of the package the file is in. A file in no known package is
+// outside every package, which includes a package added to a monorepo since
+// its settings were built, until the editor's file watcher marks the repo for
+// refresh. A rule asks once for each file it lints, since each lookup by path
+// splits the path.
 export function getAllPackageSettings(
   context: Pick<GenericContext, 'filename' | 'settings'>
 ) {
   // Builds the settings of the file's repo, and of its packages, if they
-  // aren't built yet. Only that side effect is needed here.
-  getRepoSettings(context);
+  // aren't built yet
+  const repoSettings = getRepoSettings(context);
   return {
+    repoSettings,
     allPackageSettings: getKnownPackageSettings(),
     packageSettings: getPackageSettingsForFile(context.filename),
   };

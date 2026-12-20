@@ -1,5 +1,8 @@
 import type { TSESTree } from '@typescript-eslint/utils';
-import { ESLintUtils } from '@typescript-eslint/utils';
+// From this entry point, and not the package's root, which loads ESLint and
+// everything it depends on. Oxlint runs the plugin without ESLint, and that
+// load was about a third of the time the plugin took to load.
+import { RuleCreator } from '@typescript-eslint/utils/eslint-utils';
 import type {
   ReportFixFunction,
   RuleContext,
@@ -18,7 +21,6 @@ import type {
 import {
   getAllPackageSettings,
   getPackageSettingsForFile,
-  getRepoSettings,
   markSettingsForRefresh,
 } from '../settings/settings.js';
 import type {
@@ -39,7 +41,7 @@ import {
   isFileIgnored,
 } from '../util/files.js';
 
-export const createRule = ESLintUtils.RuleCreator(
+export const createRule = RuleCreator(
   (name) =>
     `https://github.com/nebrius/import-integrity-lint/tree/main/src/rules/${name}/README.md`
 );
@@ -50,12 +52,12 @@ export function registerUpdateListener(cb: (packageRootDir: string) => void) {
 }
 
 export function getESMInfo(context: GenericContext) {
-  initializeRepo(context);
+  const { repoSettings, allPackageSettings, packageSettings } =
+    getAllPackageSettings(context);
+  initializeRepo(allPackageSettings);
 
   // If we don't have package settings at this point, that means the file lives
   // outside of a package, and we can't do anything
-  const repoSettings = getRepoSettings(context);
-  const { packageSettings } = getAllPackageSettings(context);
   if (!packageSettings) {
     return;
   }

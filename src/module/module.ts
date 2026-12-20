@@ -1,12 +1,8 @@
 import { dirname } from 'node:path';
 
-import {
-  getAllPackageSettings,
-  type ParsedPackageSettings,
-} from '../settings/settings.js';
+import type { ParsedPackageSettings } from '../settings/settings.js';
 import type { AnalyzedPackageInfo } from '../types/analyzed.js';
 import type { BasePackageInfo } from '../types/base.js';
-import type { GenericContext } from '../types/context.js';
 import type { ResolvedPackageInfo } from '../types/resolved.js';
 import {
   exitWithError,
@@ -127,10 +123,9 @@ export function _testOnlyResetPackageInfo() {
   analyzedPackageInfos.clear();
 }
 
-export function initializeRepo(
-  context: Pick<GenericContext, 'filename' | 'settings'>
-) {
-  const { allPackageSettings } = getAllPackageSettings(context);
+// Analyzes each package that isn't analyzed yet, and the repo's cross-package
+// info when any is
+export function initializeRepo(allPackageSettings: ParsedPackageSettings[]) {
   let hasChanges = false;
   for (const packageSettings of allPackageSettings) {
     const packageHasChanges = initializePackage(packageSettings);

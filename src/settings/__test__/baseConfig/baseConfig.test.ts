@@ -5,7 +5,7 @@ import { join, sep } from 'node:path';
 import { expect, it, vi } from 'vitest';
 
 import { isNonTestFile } from '../../../rules/util.js';
-import { getAllPackageSettings, getRepoSettings } from '../../settings.js';
+import { getAllPackageSettings } from '../../settings.js';
 
 const PROJECT_DIR = join(import.meta.dirname, 'project');
 
@@ -92,8 +92,6 @@ it('Applies the base config at the monorepo root to every package in monorepo mo
       'import-integrity': { monorepoRootDir: RUSH_DIR, mode: 'one-shot' },
     },
   };
-  getRepoSettings(context);
-
   const { allPackageSettings } = getAllPackageSettings(context);
   const one = allPackageSettings.find((s) => s.packageRootDir === RUSH_ONE_DIR);
   const two = allPackageSettings.find((s) => s.packageRootDir === RUSH_TWO_DIR);

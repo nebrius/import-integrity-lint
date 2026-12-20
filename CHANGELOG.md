@@ -4,6 +4,7 @@
 
 - Fixed `.js`, `.mjs` and `.cjs` files that contain JSX failing to parse, which hid their imports and exports from every rule. Projects with such files may see new reports
 - Fixed slow linting of files outside `packageRootDir` or `monorepoRootDir`, which read and parsed the settings again for every such file
+- Improved performance: the plugin no longer loads ESLint when Oxlint runs it, and looks up the settings once each time a rule lints a file, instead of three times
 
 ## 3.0.0 (2026-12-17)
 

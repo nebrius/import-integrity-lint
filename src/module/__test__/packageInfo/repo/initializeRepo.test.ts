@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { getEntryPoints, setFileDetails } from '../../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../../settings/settings.js';
-import { markSettingsForRefresh } from '../../../../settings/settings.js';
+import {
+  getAllPackageSettings,
+  markSettingsForRefresh,
+} from '../../../../settings/settings.js';
 import type { AnalyzedCodeFileDetails } from '../../../../types/analyzed.js';
 import type { BasePackageInfo } from '../../../../types/base.js';
 import { computeAnalyzedInfo } from '../../../computeAnalyzedInfo.js';
@@ -75,12 +78,14 @@ const FILE_G_BAR = join(PACKAGE_G_DIR, 'lib', 'bar.ts');
 const FILE_H = join(PACKAGE_H_DIR, 'h.ts');
 
 function initialize() {
-  initializeRepo({
-    filename: FILE_A,
-    settings: {
-      'import-integrity': { monorepoRootDir: MONOREPO_DIR },
-    },
-  });
+  initializeRepo(
+    getAllPackageSettings({
+      filename: FILE_A,
+      settings: {
+        'import-integrity': { monorepoRootDir: MONOREPO_DIR },
+      },
+    }).allPackageSettings
+  );
 }
 
 it('Cross-package import cycle populates externallyImportedBy on both sides', () => {

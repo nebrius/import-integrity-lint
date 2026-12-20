@@ -8,7 +8,6 @@ import type {
 } from '../../settings.js';
 import {
   getAllPackageSettings,
-  getRepoSettings,
   markSettingsForRefresh,
 } from '../../settings.js';
 import { readPackageConfigFile } from '../../user.js';
@@ -374,7 +373,7 @@ it('Throws on mismatched fixed aliases', () => {
 });
 
 it('Can set mode to editor', () => {
-  const editorSettings = getRepoSettings({
+  const editorSettings = getAllPackageSettings({
     filename: FILE_A,
     settings: {
       'import-integrity': {
@@ -382,12 +381,12 @@ it('Can set mode to editor', () => {
         packageRootDir: TEST_PACKAGE_DIR,
       },
     },
-  });
+  }).repoSettings;
   expect(editorSettings.mode).toBe('editor');
 });
 
 it('Can set mode to fix', () => {
-  const fixSettings = getRepoSettings({
+  const fixSettings = getAllPackageSettings({
     filename: FILE_A,
     settings: {
       'import-integrity': {
@@ -395,7 +394,7 @@ it('Can set mode to fix', () => {
         packageRootDir: TEST_PACKAGE_DIR,
       },
     },
-  });
+  }).repoSettings;
   expect(fixSettings.mode).toBe('fix');
 });
 
@@ -459,10 +458,10 @@ it('Ignores aliases whose key is a relative path', () => {
   });
 });
 
-// ─── getRepoSettings: single-repo ───────────────────────────────────────────
+// ─── Repo settings: single-repo ─────────────────────────────────────────────
 
-it('Returns full single-repo structure from getRepoSettings', () => {
-  const repoSettings = getRepoSettings({
+it('Returns the full single-repo settings', () => {
+  const repoSettings = getAllPackageSettings({
     filename: FILE_A,
     settings: {
       'import-integrity': {
@@ -470,7 +469,7 @@ it('Returns full single-repo structure from getRepoSettings', () => {
         mode: 'one-shot',
       },
     },
-  });
+  }).repoSettings;
 
   const expected: ParsedRepoSettings = {
     type: 'singlerepo',
@@ -485,19 +484,7 @@ it('Returns full single-repo structure from getRepoSettings', () => {
   expect(repoSettings).toEqual(expected);
 });
 
-it('Adds the package to the known packages as a side effect of getRepoSettings (single-repo)', () => {
-  // Call getRepoSettings first (adds the package to the known packages as a side effect)
-  getRepoSettings({
-    filename: FILE_A,
-    settings: {
-      'import-integrity': {
-        packageRootDir: TEST_PACKAGE_DIR,
-        mode: 'one-shot',
-      },
-    },
-  });
-
-  // getAllPackageSettings now finds the package without building it again
+it('Finds the package of a file in it (single-repo)', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
     settings: {
@@ -515,10 +502,10 @@ it('Adds the package to the known packages as a side effect of getRepoSettings (
   expect(packageSettings.repoRootDir).toBe(TEST_PACKAGE_DIR);
 });
 
-// ─── getRepoSettings: monorepo ───────────────────────────────────────────────
+// ─── Repo settings: monorepo ─────────────────────────────────────────────────
 
-it('Returns monorepo structure and discovers packages from getRepoSettings', () => {
-  const repoSettings = getRepoSettings({
+it('Returns the monorepo settings', () => {
+  const repoSettings = getAllPackageSettings({
     filename: MONOREPO_FILE_A,
     settings: {
       'import-integrity': {
@@ -526,24 +513,14 @@ it('Returns monorepo structure and discovers packages from getRepoSettings', () 
         mode: 'fix',
       },
     },
-  });
+  }).repoSettings;
 
   expect(repoSettings.type).toBe('monorepo');
   expect(repoSettings.mode).toBe('fix');
   expect(repoSettings.repoRootDir).toBe(MONOREPO_DIR);
 });
 
-it('Adds packageOne to the known packages after monorepo getRepoSettings', () => {
-  getRepoSettings({
-    filename: MONOREPO_FILE_A,
-    settings: {
-      'import-integrity': {
-        monorepoRootDir: MONOREPO_DIR,
-        mode: 'fix',
-      },
-    },
-  });
-
+it('Finds packageOne for a file in it (monorepo)', () => {
   const { packageSettings } = getAllPackageSettings({
     filename: MONOREPO_FILE_A,
     settings: {
@@ -562,16 +539,6 @@ it('Adds packageOne to the known packages after monorepo getRepoSettings', () =>
 });
 
 it('Returns correct package settings for packageTwo via longest-prefix match', () => {
-  getRepoSettings({
-    filename: MONOREPO_FILE_A,
-    settings: {
-      'import-integrity': {
-        monorepoRootDir: MONOREPO_DIR,
-        mode: 'fix',
-      },
-    },
-  });
-
   const { packageSettings } = getAllPackageSettings({
     filename: MONOREPO_FILE_C,
     settings: {
@@ -590,16 +557,6 @@ it('Returns correct package settings for packageTwo via longest-prefix match', (
 });
 
 it('Returns undefined packageSettings for a file outside any known package', () => {
-  getRepoSettings({
-    filename: MONOREPO_FILE_A,
-    settings: {
-      'import-integrity': {
-        monorepoRootDir: MONOREPO_DIR,
-        mode: 'fix',
-      },
-    },
-  });
-
   const { packageSettings } = getAllPackageSettings({
     filename: join(MONOREPO_DIR, 'eslint.config.js'),
     settings: {
@@ -622,8 +579,7 @@ it('Returns undefined packageSettings for a file outside any known package', () 
 
 it('Builds nothing for a file outside packageRootDir (single-repo)', () => {
   const settings = { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } };
-  const repoSettings = getRepoSettings({ filename: FILE_A, settings });
-  const { packageSettings } = getAllPackageSettings({
+  const { repoSettings, packageSettings } = getAllPackageSettings({
     filename: FILE_A,
     settings,
   });
@@ -633,7 +589,7 @@ it('Builds nothing for a file outside packageRootDir (single-repo)', () => {
     settings,
   };
   expect(getAllPackageSettings(outside).packageSettings).toBeUndefined();
-  expect(getRepoSettings(outside)).toBe(repoSettings);
+  expect(getAllPackageSettings(outside).repoSettings).toBe(repoSettings);
   expect(
     getAllPackageSettings({ filename: FILE_A, settings }).packageSettings
   ).toBe(packageSettings);
@@ -641,8 +597,7 @@ it('Builds nothing for a file outside packageRootDir (single-repo)', () => {
 
 it('Builds nothing for a file outside monorepoRootDir (monorepo)', () => {
   const settings = { 'import-integrity': { monorepoRootDir: MONOREPO_DIR } };
-  const repoSettings = getRepoSettings({ filename: MONOREPO_FILE_A, settings });
-  const { packageSettings } = getAllPackageSettings({
+  const { repoSettings, packageSettings } = getAllPackageSettings({
     filename: MONOREPO_FILE_A,
     settings,
   });
@@ -652,7 +607,7 @@ it('Builds nothing for a file outside monorepoRootDir (monorepo)', () => {
     settings,
   };
   expect(getAllPackageSettings(outside).packageSettings).toBeUndefined();
-  expect(getRepoSettings(outside)).toBe(repoSettings);
+  expect(getAllPackageSettings(outside).repoSettings).toBe(repoSettings);
   expect(
     getAllPackageSettings({ filename: MONOREPO_FILE_A, settings })
       .packageSettings
@@ -660,18 +615,18 @@ it('Builds nothing for a file outside monorepoRootDir (monorepo)', () => {
 });
 
 it('Finds the settings of a root written with a trailing separator', () => {
-  const repoSettings = getRepoSettings({
+  const repoSettings = getAllPackageSettings({
     filename: FILE_A,
     settings: { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } },
-  });
+  }).repoSettings;
 
   expect(
-    getRepoSettings({
+    getAllPackageSettings({
       filename: join(import.meta.dirname, 'outside.ts'),
       settings: {
         'import-integrity': { packageRootDir: TEST_PACKAGE_DIR + sep },
       },
-    })
+    }).repoSettings
   ).toBe(repoSettings);
 });
 
@@ -679,11 +634,7 @@ it("Builds a second root's settings and leaves the first root's as they were", (
   const singleRepoSettings = {
     'import-integrity': { packageRootDir: TEST_PACKAGE_DIR },
   };
-  const repoSettings = getRepoSettings({
-    filename: FILE_A,
-    settings: singleRepoSettings,
-  });
-  const { packageSettings } = getAllPackageSettings({
+  const { repoSettings, packageSettings } = getAllPackageSettings({
     filename: FILE_A,
     settings: singleRepoSettings,
   });
@@ -695,7 +646,8 @@ it("Builds a second root's settings and leaves the first root's as they were", (
   expect(monorepoPackageSettings?.packageRootDir).toBe(MONOREPO_PKG_ONE);
 
   expect(
-    getRepoSettings({ filename: FILE_A, settings: singleRepoSettings })
+    getAllPackageSettings({ filename: FILE_A, settings: singleRepoSettings })
+      .repoSettings
   ).toBe(repoSettings);
   expect(
     getAllPackageSettings({ filename: FILE_A, settings: singleRepoSettings })
@@ -716,10 +668,8 @@ it('Reads no settings for a file inside the package once they are built', () => 
     },
   });
 
-  // The lookups getESMInfo makes for each file it lints
+  // The lookup getESMInfo makes for each file a rule lints
   const lookUp = (filename: string) => {
-    getAllPackageSettings(contextFor(filename));
-    getRepoSettings(contextFor(filename));
     getAllPackageSettings(contextFor(filename));
   };
 
@@ -733,7 +683,7 @@ it('Reads no settings for a file inside the package once they are built', () => 
 
 it('Throws on relative monorepoRootDir', () => {
   expect(() =>
-    getRepoSettings({
+    getAllPackageSettings({
       filename: MONOREPO_FILE_A,
       settings: {
         'import-integrity': {
@@ -746,7 +696,7 @@ it('Throws on relative monorepoRootDir', () => {
 
 it("Throws on monorepoRootDir that doesn't exist", () => {
   expect(() =>
-    getRepoSettings({
+    getAllPackageSettings({
       filename: MONOREPO_FILE_A,
       settings: {
         'import-integrity': {
@@ -783,7 +733,7 @@ it('Leaves packages named in ignorePackages out of the monorepo entirely', () =>
 
 it('Warns about a name in ignorePackages that matches no workspace package', () => {
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  getRepoSettings({
+  getAllPackageSettings({
     filename: MONOREPO_FILE_A,
     settings: {
       'import-integrity': {
@@ -802,7 +752,7 @@ it('Warns about a name in ignorePackages that matches no workspace package', () 
 
 it('Rejects ignorePackages in single-repo settings', () => {
   expect(() =>
-    getRepoSettings({
+    getAllPackageSettings({
       filename: FILE_A,
       settings: {
         'import-integrity': {
@@ -816,7 +766,7 @@ it('Rejects ignorePackages in single-repo settings', () => {
 
 it('Throws when mixing monorepoRootDir and packageRootDir in settings', () => {
   expect(() =>
-    getRepoSettings({
+    getAllPackageSettings({
       filename: MONOREPO_FILE_A,
       settings: {
         'import-integrity': {
@@ -841,22 +791,22 @@ it('markSettingsForRefresh forces a re-read of user settings (single-repo)', () 
     },
   };
 
-  // Populate the cache; getRepoSettings returns the same object reference
-  // stored in the cache, so mutating it mutates the cached value directly
-  const cachedSettings = getRepoSettings(context);
+  // Build the settings. The repo's settings are the object kept for the repo,
+  // so mutating it mutates the kept value directly
+  const cachedSettings = getAllPackageSettings(context).repoSettings;
   expect(cachedSettings.mode).toBe('fix');
 
   // Mutate the cached object in-memory
   cachedSettings.mode = 'editor';
 
   // The mutation is reflected because the cache still holds the same reference
-  expect(getRepoSettings(context).mode).toBe('editor');
+  expect(getAllPackageSettings(context).repoSettings.mode).toBe('editor');
 
   // markSettingsForRefresh forces the next call to re-read from context.settings,
   // which still has mode: 'fix', overwriting our in-memory mutation
   markSettingsForRefresh(TEST_PACKAGE_DIR);
 
-  expect(getRepoSettings(context).mode).toBe('fix');
+  expect(getAllPackageSettings(context).repoSettings.mode).toBe('fix');
 });
 
 it('markSettingsForRefresh forces a re-read of user settings (monorepo)', () => {
@@ -871,20 +821,20 @@ it('markSettingsForRefresh forces a re-read of user settings (monorepo)', () => 
   };
 
   // Populate the cache; same reference semantics as the single-repo case
-  const cachedSettings = getRepoSettings(context);
+  const cachedSettings = getAllPackageSettings(context).repoSettings;
   expect(cachedSettings.mode).toBe('fix');
 
   // Mutate the cached object in-memory
   cachedSettings.mode = 'editor';
 
   // The mutation is reflected because the cache still holds the same reference
-  expect(getRepoSettings(context).mode).toBe('editor');
+  expect(getAllPackageSettings(context).repoSettings.mode).toBe('editor');
 
   // markSettingsForRefresh on a package inside the monorepo forces a re-read
   // from context.settings, which still has mode: 'fix'
   markSettingsForRefresh(MONOREPO_PKG_ONE);
 
-  expect(getRepoSettings(context).mode).toBe('fix');
+  expect(getAllPackageSettings(context).repoSettings.mode).toBe('fix');
 });
 
 it('markSettingsForRefresh triggers exactly one recompute, repo-wide (monorepo)', () => {
