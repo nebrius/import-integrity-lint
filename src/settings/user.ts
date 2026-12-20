@@ -157,6 +157,31 @@ export function layerPackageSettings({
   return { ...baseSettings, ...ownSettings, repoRootDir, packageRootDir };
 }
 
+// The root a file's settings name, in the form getUserRepoSettings gives it as
+// `repoRootDir`: `monorepoRootDir` for a monorepo, and `packageRootDir`
+// otherwise. Undefined when the settings name neither, which getUserRepoSettings
+// reports
+export function getRepoRootDir(
+  settings: GenericContext['settings'] | undefined
+) {
+  const importIntegritySettings = settings?.['import-integrity'];
+  if (
+    typeof importIntegritySettings !== 'object' ||
+    importIntegritySettings === null
+  ) {
+    return undefined;
+  }
+  const rootDir =
+    'monorepoRootDir' in importIntegritySettings
+      ? importIntegritySettings.monorepoRootDir
+      : 'packageRootDir' in importIntegritySettings
+        ? importIntegritySettings.packageRootDir
+        : undefined;
+  return typeof rootDir === 'string'
+    ? trimTrailingPathSeparator(rootDir)
+    : undefined;
+}
+
 export function getUserRepoSettings(
   settings: GenericContext['settings'] | undefined
 ): RepoUserSettings & { editorUpdateRate: number } {

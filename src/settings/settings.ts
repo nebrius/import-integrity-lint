@@ -25,6 +25,7 @@ import { getPackageJsonSettings } from './package.js';
 import { getTypeScriptSettings } from './typescript.js';
 import type { PackageSettings, RepoUserSettings } from './user.js';
 import {
+  getRepoRootDir,
   getUserRepoSettings,
   layerPackageSettings,
   readBaseSettings,
@@ -90,39 +91,36 @@ const DEFAULT_MODE =
       ? 'fix'
       : 'one-shot';
 
-const packageSettingsCache = new Map<
-  string,
-  { settings: ParsedPackageSettings }
->();
+// The packages of every known repo, keyed by package root. A repo's packages
+// are all added at once, when its settings are built, so a file is in one of
+// them or in none.
+const knownPackages = new Map<string, { settings: ParsedPackageSettings }>();
 
-const repoSettingsCache = new Map<
+// Every repo whose settings are built, keyed by the root its settings name
+const knownRepos = new Map<
   string,
   { settings: ParsedRepoSettings; refresh: boolean }
 >();
 
 // Used for tests
 export function _testOnlyResetAllSettings() {
-  packageSettingsCache.clear();
-  repoSettingsCache.clear();
+  knownPackages.clear();
+  knownRepos.clear();
 }
 
 // Used when settings files have changed in editor mode
 export function markSettingsForRefresh(packageRootDir: string) {
-  const packageCacheEntry = packageSettingsCache.get(packageRootDir);
-  if (packageCacheEntry) {
-    const repoCacheEntry = repoSettingsCache.get(
-      packageCacheEntry.settings.repoRootDir
-    );
+  const knownPackage = knownPackages.get(packageRootDir);
+  if (knownPackage) {
+    const knownRepo = knownRepos.get(knownPackage.settings.repoRootDir);
     /* istanbul ignore next */
-    if (!repoCacheEntry) {
-      exitWithInternalError(
-        'Could not get repo cache settings from package cache settings'
-      );
+    if (!knownRepo) {
+      exitWithInternalError('Could not get the repo of a known package');
     }
-    // The flag lives on the repo-root entry, which is the entry getRepoSettings
-    // resets after recomputing, so a refresh costs exactly one recompute and is
-    // picked up by the next lint of any file in the repo
-    repoCacheEntry.refresh = true;
+    // The flag lives on the repo's entry, which getRepoSettings resets after
+    // building again, so a refresh costs exactly one build and is picked up by
+    // the next lint of any file in the repo
+    knownRepo.refresh = true;
   }
 }
 
@@ -133,27 +131,41 @@ function compareSettingsObjects(
   return !!b && JSON.stringify(a) === JSON.stringify(b);
 }
 
+// The known repo a file belongs to. A file under a known root belongs to that
+// repo, and is answered by its path alone. Only a file under no known root
+// reads its settings, to learn which root it belongs to, and that root's repo
+// is known unless its settings haven't been built yet. The order matters under
+// Oxlint, which parses a file's settings from JSON the first time a rule reads
+// them, for every file, so reading them for every file costs time that grows
+// with their size.
+function getKnownRepo(context: Pick<GenericContext, 'filename' | 'settings'>) {
+  const knownRepo = getKnownRepoForFile(context.filename);
+  if (knownRepo) {
+    return knownRepo;
+  }
+  const repoRootDir = getRepoRootDir(context.settings);
+  return repoRootDir === undefined ? undefined : knownRepos.get(repoRootDir);
+}
+
+// A repo's settings, and the settings of all of its packages, are built the
+// first time a file of the repo is linted, and again after the repo is marked
+// for refresh
 export function getRepoSettings(
   context: Pick<GenericContext, 'filename' | 'settings'>
 ): ParsedRepoSettings {
-  let cachedSettings: ParsedRepoSettings | undefined;
-  let needsRefresh = false;
-  const cachedRepoEntry = getRepoCacheEntryForFile(context.filename);
-  if (cachedRepoEntry) {
-    cachedSettings = cachedRepoEntry.settings;
-    needsRefresh = cachedRepoEntry.refresh;
+  const knownRepo = getKnownRepo(context);
+  if (knownRepo && !knownRepo.refresh) {
+    return knownRepo.settings;
   }
-  if (cachedSettings && !needsRefresh) {
-    return cachedSettings;
-  }
+  const previousSettings = knownRepo?.settings;
 
   const { mode: rawMode, ...rest } = getUserRepoSettings(context.settings);
 
   const mode =
     rawMode === 'auto' || rawMode === undefined ? DEFAULT_MODE : rawMode;
-  if (cachedSettings?.mode !== mode) {
-    if (cachedSettings) {
-      debug(`Mode change from ${cachedSettings.mode} to ${mode}`);
+  if (previousSettings?.mode !== mode) {
+    if (previousSettings) {
+      debug(`Mode change from ${previousSettings.mode} to ${mode}`);
     } else {
       debug(`Running in ${mode} mode`);
     }
@@ -163,7 +175,7 @@ export function getRepoSettings(
     ...rest,
     mode,
   };
-  repoSettingsCache.set(rest.repoRootDir, {
+  knownRepos.set(rest.repoRootDir, {
     settings: repoSettings,
     refresh: false,
   });
@@ -171,7 +183,7 @@ export function getRepoSettings(
   // If we're in single repo mode, we need to also parse and store the
   // package settings here
   if (rest.type === 'singlerepo') {
-    populatePackageSettingsCache(rest.packageSettings);
+    addKnownPackage(rest.packageSettings);
   } else {
     const { workspaceRootDir, packages } = getMonorepoPackages(
       rest.repoRootDir,
@@ -181,7 +193,7 @@ export function getRepoSettings(
       ? readBaseSettings(workspaceRootDir)
       : undefined;
     for (const { packageRootDir, configFilePath } of packages) {
-      populatePackageSettingsCache(
+      addKnownPackage(
         layerPackageSettings({
           baseSettings,
           ownSettings: configFilePath
@@ -197,46 +209,23 @@ export function getRepoSettings(
   return repoSettings;
 }
 
-// Gets all known package settings. This takes into account the current file
-// being linted so that we can detect if we're in an editor and a new package
-// was just added. This also refreshes the cache after invalidation.
+// Every known package's settings, and the settings of the package the file is
+// in. A file in no known package is outside every package, which includes a
+// package added to a monorepo since its settings were built, until the editor's
+// file watcher marks the repo for refresh.
 export function getAllPackageSettings(
   context: Pick<GenericContext, 'filename' | 'settings'>
 ) {
-  // First we check if this file has a cached entry or not
-  const cachedRepoEntry = getRepoCacheEntryForFile(context.filename);
-  if (cachedRepoEntry && !cachedRepoEntry.refresh) {
-    // If we got here, then that means we're eligible to use the cached copy of
-    // the package settings, if it exists.
-    const packageSettings = getPackageCacheEntryForFile(context.filename);
-
-    // No package settings means one of two things:
-    // 1. This file is outside the scope of any known package
-    // 2. This is a new package that was just added
-    // We take the optimistic case that this file is outside the scope of any
-    // unknown package and return undefined for the package settings, even
-    // though it will occasionally be wrong. We do this because recomputing
-    // the package settings is expensive, and will be recomputed once the
-    // refresh flag is set anyways.
-    return {
-      allPackageSettings: getAllPackageCacheEntries(),
-      packageSettings,
-    };
-  }
-
-  // Calling this will repopulate the repo settings cache and the cache for this
-  // package' settings, as well as repo settings. We don't need the return value
-  // here, but we do need the side effects.
+  // Builds the settings of the file's repo, and of its packages, if they
+  // aren't built yet. Only that side effect is needed here.
   getRepoSettings(context);
-
-  // We're now guaranteed to have the latest package settings, since they're
-  // computed as part of the repo settings computation.
-  const allPackageSettings = getAllPackageCacheEntries();
-  const packageSettings = getPackageCacheEntryForFile(context.filename);
-  return { allPackageSettings, packageSettings };
+  return {
+    allPackageSettings: getKnownPackageSettings(),
+    packageSettings: getPackageSettingsForFile(context.filename),
+  };
 }
 
-function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
+function addKnownPackage(userPackageSettings: PackageSettings) {
   const { packageRootDir } = userPackageSettings;
   const defaultIgnoreOverrides =
     userPackageSettings.defaultIgnoreOverrides ?? [];
@@ -445,11 +434,11 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     });
   }
 
-  const cachedSettings = packageSettingsCache.get(packageRootDir)?.settings;
-  if (cachedSettings?.packageRootDir !== packageRootDir) {
-    if (cachedSettings) {
+  const previousSettings = knownPackages.get(packageRootDir)?.settings;
+  if (previousSettings?.packageRootDir !== packageRootDir) {
+    if (previousSettings) {
       debug(
-        `Package root dir change from ${cachedSettings.packageRootDir} to ${packageRootDir}`
+        `Package root dir change from ${previousSettings.packageRootDir} to ${packageRootDir}`
       );
     } else {
       debug(`Setting package root dir to ${packageRootDir}`);
@@ -457,9 +446,9 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
   }
 
   if (
-    !compareSettingsObjects(wildcardAliases, cachedSettings?.wildcardAliases)
+    !compareSettingsObjects(wildcardAliases, previousSettings?.wildcardAliases)
   ) {
-    if (cachedSettings) {
+    if (previousSettings) {
       debug(`Wildcard aliases changed`);
     }
     if (!Object.keys(wildcardAliases).length) {
@@ -472,8 +461,8 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     }
   }
 
-  if (!compareSettingsObjects(fixedAliases, cachedSettings?.fixedAliases)) {
-    if (cachedSettings) {
+  if (!compareSettingsObjects(fixedAliases, previousSettings?.fixedAliases)) {
+    if (previousSettings) {
       debug(`Fixed aliases changed`);
     }
     if (!Object.keys(fixedAliases).length) {
@@ -505,7 +494,7 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     contents: p,
   }));
 
-  // Apply defaults and save to the settings cache
+  // Apply defaults and add the package to the known packages
   const newSettings: ParsedPackageSettings = {
     repoRootDir: mergedSettings.repoRootDir,
     packageName: packageJsonSettings.packageName,
@@ -519,28 +508,29 @@ function populatePackageSettingsCache(userPackageSettings: PackageSettings) {
     defaultIgnoreOverrides,
     testFilePatterns: mergedSettings.testFilePatterns ?? [],
   };
-  packageSettingsCache.set(packageRootDir, {
+  knownPackages.set(packageRootDir, {
     settings: newSettings,
   });
 }
 
-function getRepoCacheEntryForFile(filePath: string) {
+// The known repo whose root is the deepest one above the file
+function getKnownRepoForFile(filePath: string) {
   return getSubpathEntry({
     filePath,
-    data: repoSettingsCache,
+    data: knownRepos,
   });
 }
 
-export function getPackageCacheEntryForFile(filePath: string) {
+// The settings of the known package whose root is the deepest one above the
+// file, if any
+export function getPackageSettingsForFile(filePath: string) {
   const result = getSubpathEntry({
     filePath,
-    data: packageSettingsCache,
+    data: knownPackages,
   });
   return result?.settings;
 }
 
-function getAllPackageCacheEntries() {
-  return Array.from(
-    packageSettingsCache.entries().map(([, { settings }]) => settings)
-  );
+function getKnownPackageSettings() {
+  return Array.from(knownPackages.values().map(({ settings }) => settings));
 }

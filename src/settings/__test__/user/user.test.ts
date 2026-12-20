@@ -485,8 +485,8 @@ it('Returns full single-repo structure from getRepoSettings', () => {
   expect(repoSettings).toEqual(expected);
 });
 
-it('Populates package settings cache as side effect of getRepoSettings (single-repo)', () => {
-  // Call getRepoSettings first (populates package settings cache as a side effect)
+it('Adds the package to the known packages as a side effect of getRepoSettings (single-repo)', () => {
+  // Call getRepoSettings first (adds the package to the known packages as a side effect)
   getRepoSettings({
     filename: FILE_A,
     settings: {
@@ -497,7 +497,7 @@ it('Populates package settings cache as side effect of getRepoSettings (single-r
     },
   });
 
-  // getPackageSettings should now return cached settings without re-parsing
+  // getAllPackageSettings now finds the package without building it again
   const { packageSettings } = getAllPackageSettings({
     filename: FILE_A,
     settings: {
@@ -533,7 +533,7 @@ it('Returns monorepo structure and discovers packages from getRepoSettings', () 
   expect(repoSettings.repoRootDir).toBe(MONOREPO_DIR);
 });
 
-it('Populates package settings cache for packageOne after monorepo getRepoSettings', () => {
+it('Adds packageOne to the known packages after monorepo getRepoSettings', () => {
   getRepoSettings({
     filename: MONOREPO_FILE_A,
     settings: {
@@ -611,6 +611,124 @@ it('Returns undefined packageSettings for a file outside any known package', () 
   });
 
   expect(packageSettings).toBeUndefined();
+});
+
+// ─── Files outside a known root ──────────────────────────────────────────────
+//
+// A repo's settings, and its packages', are built once for the root its
+// settings name. A file outside that root is in none of its packages, and
+// asking about it builds nothing. A build replaces the settings objects, so
+// object identity tells a build from a lookup.
+
+it('Builds nothing for a file outside packageRootDir (single-repo)', () => {
+  const settings = { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } };
+  const repoSettings = getRepoSettings({ filename: FILE_A, settings });
+  const { packageSettings } = getAllPackageSettings({
+    filename: FILE_A,
+    settings,
+  });
+
+  const outside = {
+    filename: join(import.meta.dirname, 'outside.ts'),
+    settings,
+  };
+  expect(getAllPackageSettings(outside).packageSettings).toBeUndefined();
+  expect(getRepoSettings(outside)).toBe(repoSettings);
+  expect(
+    getAllPackageSettings({ filename: FILE_A, settings }).packageSettings
+  ).toBe(packageSettings);
+});
+
+it('Builds nothing for a file outside monorepoRootDir (monorepo)', () => {
+  const settings = { 'import-integrity': { monorepoRootDir: MONOREPO_DIR } };
+  const repoSettings = getRepoSettings({ filename: MONOREPO_FILE_A, settings });
+  const { packageSettings } = getAllPackageSettings({
+    filename: MONOREPO_FILE_A,
+    settings,
+  });
+
+  const outside = {
+    filename: join(MONOREPO_DIR, '..', 'outside.ts'),
+    settings,
+  };
+  expect(getAllPackageSettings(outside).packageSettings).toBeUndefined();
+  expect(getRepoSettings(outside)).toBe(repoSettings);
+  expect(
+    getAllPackageSettings({ filename: MONOREPO_FILE_A, settings })
+      .packageSettings
+  ).toBe(packageSettings);
+});
+
+it('Finds the settings of a root written with a trailing separator', () => {
+  const repoSettings = getRepoSettings({
+    filename: FILE_A,
+    settings: { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } },
+  });
+
+  expect(
+    getRepoSettings({
+      filename: join(import.meta.dirname, 'outside.ts'),
+      settings: {
+        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR + sep },
+      },
+    })
+  ).toBe(repoSettings);
+});
+
+it("Builds a second root's settings and leaves the first root's as they were", () => {
+  const singleRepoSettings = {
+    'import-integrity': { packageRootDir: TEST_PACKAGE_DIR },
+  };
+  const repoSettings = getRepoSettings({
+    filename: FILE_A,
+    settings: singleRepoSettings,
+  });
+  const { packageSettings } = getAllPackageSettings({
+    filename: FILE_A,
+    settings: singleRepoSettings,
+  });
+
+  const monorepoPackageSettings = getAllPackageSettings({
+    filename: MONOREPO_FILE_A,
+    settings: { 'import-integrity': { monorepoRootDir: MONOREPO_DIR } },
+  }).packageSettings;
+  expect(monorepoPackageSettings?.packageRootDir).toBe(MONOREPO_PKG_ONE);
+
+  expect(
+    getRepoSettings({ filename: FILE_A, settings: singleRepoSettings })
+  ).toBe(repoSettings);
+  expect(
+    getAllPackageSettings({ filename: FILE_A, settings: singleRepoSettings })
+      .packageSettings
+  ).toBe(packageSettings);
+});
+
+// Oxlint parses a file's settings from JSON the first time a rule reads them,
+// so a file inside a known root is answered without reading them
+it('Reads no settings for a file inside the package once they are built', () => {
+  const settings = { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } };
+  let reads = 0;
+  const contextFor = (filename: string) => ({
+    filename,
+    get settings() {
+      reads++;
+      return settings;
+    },
+  });
+
+  // The lookups getESMInfo makes for each file it lints
+  const lookUp = (filename: string) => {
+    getAllPackageSettings(contextFor(filename));
+    getRepoSettings(contextFor(filename));
+    getAllPackageSettings(contextFor(filename));
+  };
+
+  lookUp(FILE_A);
+  expect(reads).toBeGreaterThan(0);
+  reads = 0;
+  lookUp(FILE_A);
+  lookUp(join(TEST_PACKAGE_DIR, 'src', 'b.ts'));
+  expect(reads).toBe(0);
 });
 
 it('Throws on relative monorepoRootDir', () => {

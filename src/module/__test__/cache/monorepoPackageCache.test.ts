@@ -8,7 +8,7 @@ import {
   type StrippedAnalyzedFileDetails,
 } from '../../../__test__/util.js';
 import {
-  getPackageCacheEntryForFile,
+  getPackageSettingsForFile,
   type ParsedPackageSettings,
 } from '../../../settings/settings.js';
 import type {
@@ -107,8 +107,8 @@ function initialize() {
       'import-integrity': { monorepoRootDir: MONOREPO_DIR },
     },
   });
-  const packageOneSettings = getPackageCacheEntryForFile(FILE_A);
-  const packageTwoSettings = getPackageCacheEntryForFile(FILE_C);
+  const packageOneSettings = getPackageSettingsForFile(FILE_A);
+  const packageTwoSettings = getPackageSettingsForFile(FILE_C);
   assertDefined(
     packageOneSettings,
     'packageOneSettings not populated by initializeRepo'

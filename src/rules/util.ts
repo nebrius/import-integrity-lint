@@ -17,7 +17,7 @@ import type {
 } from '../settings/settings.js';
 import {
   getAllPackageSettings,
-  getPackageCacheEntryForFile,
+  getPackageSettingsForFile,
   getRepoSettings,
   markSettingsForRefresh,
 } from '../settings/settings.js';
@@ -277,7 +277,7 @@ const DEFAULT_TEST_FILE_PATTERNS = [
   '/tests/',
 ];
 export function isNonTestFile(filePath: string) {
-  const packageSettings = getPackageCacheEntryForFile(filePath);
+  const packageSettings = getPackageSettingsForFile(filePath);
   if (!packageSettings) {
     exitWithInternalError('package settings are unexpectedly undefined');
   }

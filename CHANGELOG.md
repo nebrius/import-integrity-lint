@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed `.js`, `.mjs` and `.cjs` files that contain JSX failing to parse, which hid their imports and exports from every rule. Projects with such files may see new reports
+- Fixed slow linting of files outside `packageRootDir` or `monorepoRootDir`, which read and parsed the settings again for every such file
 
 ## 3.0.0 (2026-12-17)
 
