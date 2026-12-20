@@ -15,6 +15,7 @@ import { getPackagesSync } from '@manypkg/get-packages';
 import type { Ignore } from 'ignore';
 import ignore from 'ignore';
 
+import { nativeBinding } from '../native/binding.js';
 import type { IgnorePattern } from '../settings/settings.js';
 import { findModuleFile } from './code.js';
 import { exitWithError, exitWithInternalError } from './error.js';
@@ -154,20 +155,7 @@ export function getFilesSync(
   ignorePatterns: IgnorePattern[],
   ignoreOverridePatterns: IgnorePattern[],
   defaultIgnoreOverrides: string[]
-) {
-  // Read in the files and their stats, and filter out directories
-  const potentialFiles = getPotentialFilesList(
-    packageRootDir,
-    defaultIgnoreOverrides
-  )
-    // Stats will be used for multiple checks later, so we want to cache it now.
-    // Unfortunately we need more than what {withFileTypes: true} provides, so
-    // we still need to call statSync separately
-    .map((filePath) => ({ filePath, stats: statSync(filePath) }))
-
-    // Filter out any directories, so that this is only a file list
-    .filter((f) => !f.stats.isDirectory());
-
+): { files: Array<{ filePath: string }>; packageJsons: string[] } {
   // Find all package.json files between packageRootDir and the file system root, since
   // Node.js will always look this far for dependencies
   const parentPackageJsons: string[] = [];
@@ -184,6 +172,29 @@ export function getFilesSync(
     }
     currentDir = nextDir;
   }
+
+  if (nativeBinding) {
+    return buildFileListNatively(
+      packageRootDir,
+      parentPackageJsons,
+      ignorePatterns,
+      ignoreOverridePatterns,
+      defaultIgnoreOverrides
+    );
+  }
+
+  // Read in the files and their stats, and filter out directories
+  const potentialFiles = getPotentialFilesList(
+    packageRootDir,
+    defaultIgnoreOverrides
+  )
+    // Stats will be used for multiple checks later, so we want to cache it now.
+    // Unfortunately we need more than what {withFileTypes: true} provides, so
+    // we still need to call statSync separately
+    .map((filePath) => ({ filePath, stats: statSync(filePath) }))
+
+    // Filter out any directories, so that this is only a file list
+    .filter((f) => !f.stats.isDirectory());
 
   // Return the list of files
   return buildFileList(
@@ -346,8 +357,16 @@ export function isPathWithinDir(dir: string, path: string, separator = sep) {
 type IgnoreEntry = {
   // The directory the ignore patterns are relative to
   dir: string;
-  ig: Ignore;
+  ig: Pick<Ignore, 'ignores'>;
 };
+
+// A matcher for patterns in .gitignore syntax. The native binding's matcher
+// is the one its file listing decides with.
+function createPatternsMatcher(contents: string): IgnoreEntry['ig'] {
+  return nativeBinding
+    ? new nativeBinding.GitignoreMatcher([''], [contents])
+    : ignore().add(contents);
+}
 
 type IgnoreData = {
   cache: Map<string, boolean>;
@@ -561,6 +580,65 @@ function getPotentialFilesList(
   return potentialFilesList;
 }
 
+// The file list, from the native binding's listing, which walks the package
+// on every core and decides what is ignored as `isFileIgnored` does. Each
+// answer goes into the cache `isFileIgnored` reads, as it does when that
+// function decides, so the rules get the listing's answer for a file they lint.
+function buildFileListNatively(
+  packageRootDir: string,
+  parentPackageJsons: string[],
+  ignorePatterns: IgnorePattern[],
+  ignoreOverridePatterns: IgnorePattern[],
+  defaultIgnoreOverrides: string[]
+) {
+  /* istanbul ignore if */
+  if (!nativeBinding) {
+    exitWithInternalError('The native binding is not loaded');
+  }
+  const listing = nativeBinding.listFiles({
+    root: packageRootDir,
+    defaultIgnoreOverrides,
+    ignorePatterns,
+    ignoreOverridePatterns,
+  });
+  const potentialFilePaths =
+    listing.paths === '' ? [] : listing.paths.split('\0');
+
+  initializeIgnores(
+    packageRootDir,
+    ignorePatterns,
+    ignoreOverridePatterns,
+    defaultIgnoreOverrides,
+    potentialFilePaths
+  );
+  const cache = ignoreData.get(packageRootDir)?.cache;
+  /* istanbul ignore if */
+  if (!cache) {
+    exitWithInternalError(`No ignore data for ${packageRootDir}`);
+  }
+
+  const files: Array<{ filePath: string }> = [];
+  const packageJsons: string[] = [...parentPackageJsons];
+  for (let i = 0; i < potentialFilePaths.length; i++) {
+    const filePath = potentialFilePaths[i];
+    if (basename(filePath) === 'package.json') {
+      packageJsons.push(filePath);
+    }
+    // An answer given before this listing stands, as it does for the
+    // TypeScript listing
+    let isIgnored = cache.get(filePath);
+    if (isIgnored === undefined) {
+      isIgnored = listing.ignored[i] === 1;
+      cache.set(filePath, isIgnored);
+    }
+    if (!isIgnored) {
+      files.push({ filePath });
+    }
+  }
+
+  return { files, packageJsons };
+}
+
 function buildFileList(
   packageRootDir: string,
   parentPackageJsons: string[],
@@ -575,7 +653,7 @@ function buildFileList(
     ignorePatterns,
     ignoreOverridePatterns,
     defaultIgnoreOverrides,
-    potentialFiles
+    potentialFiles.map(({ filePath }) => filePath)
   );
 
   // Filter out ignored files
@@ -605,7 +683,7 @@ function initializeIgnores(
   ignorePatterns: IgnorePattern[],
   ignoreOverridePatterns: IgnorePattern[],
   defaultIgnoreOverrides: string[],
-  potentialFiles: PotentialFile[]
+  potentialFilePaths: string[]
 ) {
   if (ignoreData.has(packageRootDir)) {
     return;
@@ -644,9 +722,9 @@ function initializeIgnores(
   const gitignores = new Map<string, string>();
   for (const filePath of new Set([
     ...extraIgnoreFiles,
-    ...potentialFiles
-      .filter(({ filePath }) => basename(filePath) === '.gitignore')
-      .map(({ filePath }) => filePath),
+    ...potentialFilePaths.filter(
+      (filePath) => basename(filePath) === '.gitignore'
+    ),
   ])) {
     gitignores.set(
       splitPathIntoSegments(relative(gitignoreRootDir, dirname(filePath))).join(
@@ -660,11 +738,11 @@ function initializeIgnores(
     defaultIgnoreOverrides,
     ignores: ignorePatterns.map((i) => ({
       dir: i.dir,
-      ig: ignore().add(i.contents),
+      ig: createPatternsMatcher(i.contents),
     })),
     overrides: ignoreOverridePatterns.map((i) => ({
       dir: i.dir,
-      ig: ignore().add(i.contents),
+      ig: createPatternsMatcher(i.contents),
     })),
     gitignoreRootDir,
     isGitignored: createGitignoreMatcher(gitignores),

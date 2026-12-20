@@ -139,3 +139,7 @@ docs/.vitepress/cache
 # Allow node_modules in test fixtures that want to test ignored paths
 !src/util/__test__/package/nodeModules/node_modules/
 !src/util/__test__/package/nodeModules/node_modules/**
+
+# The native binding: its build output, and the binary built for this machine
+native/target
+native/*.node

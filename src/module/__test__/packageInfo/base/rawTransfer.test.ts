@@ -35,6 +35,7 @@ function getDetails(compute: typeof computeFileDetails, filePath: string) {
 
 afterEach(() => {
   vi.doUnmock('oxc-parser');
+  vi.doUnmock('../../../../native/binding.js');
   vi.resetModules();
 });
 
@@ -46,6 +47,11 @@ it('Reads every test project file the same without raw transfer', async () => {
 
   const rawTransferOptions: unknown[] = [];
   vi.resetModules();
+  // Raw transfer is the TypeScript path's, which runs when the native binding
+  // isn't there
+  vi.doMock('../../../../native/binding.js', () => ({
+    nativeBinding: undefined,
+  }));
   vi.doMock('oxc-parser', async (importOriginal) => {
     const original = await importOriginal<typeof OxcParser>();
     return {

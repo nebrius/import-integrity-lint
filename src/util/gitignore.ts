@@ -1,6 +1,8 @@
 import type { Ignore } from 'ignore';
 import ignore from 'ignore';
 
+import { nativeBinding } from '../native/binding.js';
+
 const BYTE_ORDER_MARK = '﻿';
 
 /**
@@ -16,6 +18,16 @@ const BYTE_ORDER_MARK = '﻿';
 export function createGitignoreMatcher(
   gitignores: ReadonlyMap<string, string>
 ): (path: string) => boolean {
+  // The native binding reads the files the same way, and its listing decides
+  // with the same matcher, so the two always agree
+  if (nativeBinding) {
+    const matcher = new nativeBinding.GitignoreMatcher(
+      [...gitignores.keys()],
+      [...gitignores.values()]
+    );
+    return (path) => matcher.ignores(path);
+  }
+
   // The rules that apply in each folder: those of every .gitignore above it,
   // then its own. The package lets the last matching rule decide, and settles
   // a path's parent folders before the path, which is git's precedence. So a

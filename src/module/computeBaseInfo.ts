@@ -4,6 +4,8 @@ import { dirname } from 'node:path';
 
 import { parseSync, rawTransferSupported } from 'oxc-parser';
 
+import { nativeBinding } from '../native/binding.js';
+import { decodeExtraction } from '../native/decode.js';
 import type { ParsedPackageSettings } from '../settings/settings.js';
 import type {
   BaseCodeFileDetails,
@@ -80,9 +82,35 @@ export function computeBaseInfo({
     );
   }
 
-  for (const { filePath } of files) {
-    info.files.set(
-      filePath,
+  const filePaths = files.map(({ filePath }) => filePath);
+  const filesDetails = computeFilesDetails({
+    filePaths,
+    getEntryPointSpecifier,
+    isExternallyImportedCheck,
+  });
+  for (let i = 0; i < filePaths.length; i++) {
+    info.files.set(filePaths[i], filesDetails[i]);
+  }
+
+  return info;
+}
+
+type ComputeFilesDetailsOptions = {
+  filePaths: string[];
+  getEntryPointSpecifier: GetEntryPointSpecifier;
+  isExternallyImportedCheck: IsExternallyImportedCheck;
+};
+
+// The entries of many files read from disk, in the order given. The native
+// binding reads and parses them on every core. Without it, each file goes
+// through `computeFileDetails` in turn, which gives the same entries.
+function computeFilesDetails({
+  filePaths,
+  getEntryPointSpecifier,
+  isExternallyImportedCheck,
+}: ComputeFilesDetailsOptions): BaseFileDetails[] {
+  if (!nativeBinding) {
+    return filePaths.map((filePath) =>
       computeFileDetails({
         filePath,
         getEntryPointSpecifier,
@@ -90,8 +118,21 @@ export function computeBaseInfo({
       })
     );
   }
-
-  return info;
+  const codeFilePaths = filePaths.filter(isCodeFile);
+  // Taken before the files are read, so a file that changes while the others
+  // are read counts as changed since
+  const lastUpdatedAt = Date.now();
+  const codeFilesDetails = decodeExtraction(
+    nativeBinding.extractFiles(codeFilePaths.join('\0')),
+    codeFilePaths,
+    { getEntryPointSpecifier, isExternallyImportedCheck, lastUpdatedAt }
+  );
+  let nextCodeFile = 0;
+  return filePaths.map((filePath) =>
+    isCodeFile(filePath)
+      ? codeFilesDetails[nextCodeFile++]
+      : { fileType: 'other' }
+  );
 }
 
 type ComputeFileDetailsOptions = {
@@ -310,6 +351,18 @@ export function computeFileDetails({
 }: ComputeFileDetailsOptions): BaseFileDetails {
   if (!isCodeFile(filePath)) {
     return { fileType: 'other' };
+  }
+  if (nativeBinding) {
+    const lastUpdatedAt = Date.now();
+    const extraction =
+      givenFileContents === undefined
+        ? nativeBinding.extractFiles(filePath)
+        : nativeBinding.extractSource(filePath, givenFileContents);
+    return decodeExtraction(extraction, [filePath], {
+      getEntryPointSpecifier,
+      isExternallyImportedCheck,
+      lastUpdatedAt,
+    })[0];
   }
   const fileContents = givenFileContents ?? readFileSync(filePath, 'utf-8');
   const result = parseSync(filePath, fileContents, {
