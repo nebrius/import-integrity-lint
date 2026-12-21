@@ -1,0 +1,28 @@
+{
+  "name": "prefer-alias-subpath-imports-fixture",
+  "type": "module",
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*",
+    "#lib/server/*": {
+      "browser": "./src/lib/server-stub/*",
+      "default": "./src/lib/server/*"
+    },
+    "#folder": "./src/folder",
+    "#u/*": "./src/u/*.js",
+    "#i/*.js": "./src/i/*.js",
+    "#internal/*": "./src/internal/*",
+    "#internal/private/*": null,
+    "#c": {
+      "browser": "./src/c/browser.js",
+      "default": "./src/c/default.js"
+    },
+    "#cw/*": {
+      "import": "./src/cw/*",
+      "default": "./src/cw/*"
+    },
+    "#star/*": "./src/star/*/*.js",
+    "#server/*": "./src/server/*",
+    "#db": "./src/server/db/index.js"
+  }
+}

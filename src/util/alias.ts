@@ -164,7 +164,55 @@ function getWildcardSubpathImport(
   return best;
 }
 
-type WildcardAlias = { symbol: string; path: string };
+/**
+ * A wildcard alias a specifier can be written through: a tsconfig `paths` or
+ * `alias` setting entry, or a package.json `imports` entry whose target holds
+ * exactly one `*` and no conditions. A `paths` or `alias` setting entry's key
+ * and target end in their `*`.
+ */
+export type WildcardAlias = {
+  // The key's text before and after its `*`
+  keyPrefix: string;
+  keySuffix: string;
+
+  // The target's text before its `*`, absolute, and after it, as written
+  path: string;
+  pathSuffix: string;
+
+  // Whether the alias is a package.json `imports` entry
+  isSubpathImport: boolean;
+};
+
+function toPathsAliases(
+  wildcardAliases: Aliases['wildcardAliases']
+): WildcardAlias[] {
+  return Object.entries(wildcardAliases).map(([keyPrefix, path]) => ({
+    keyPrefix,
+    keySuffix: '',
+    path,
+    pathSuffix: '',
+    isSubpathImport: false,
+  }));
+}
+
+function toSubpathImportAliases(
+  wildcard: WildcardSubpathImport[]
+): WildcardAlias[] {
+  const aliases: WildcardAlias[] = [];
+  for (const { keyPrefix, keySuffix, target, isConditional } of wildcard) {
+    if (!isConditional && target?.length === 2) {
+      const [path, pathSuffix] = target;
+      aliases.push({
+        keyPrefix,
+        keySuffix,
+        path,
+        pathSuffix,
+        isSubpathImport: true,
+      });
+    }
+  }
+  return aliases;
+}
 
 // The wildcard aliases arranged for finding the ones whose target contains a
 // path. A target that ends in a separator names a folder, and a folder contains
@@ -177,55 +225,69 @@ type WildcardIndex = {
 };
 
 // Kept per table, for the same reason as `wildcardTargets` above
-const wildcardIndexes = new WeakMap<
-  Aliases['wildcardAliases'],
-  WildcardIndex
->();
+const wildcardIndexes = new WeakMap<object, WildcardIndex>();
 
-function getWildcardIndex(wildcardAliases: Aliases['wildcardAliases']) {
-  let index = wildcardIndexes.get(wildcardAliases);
+function getWildcardIndex<Table extends object>(
+  table: Table,
+  toAliases: (table: Table) => WildcardAlias[]
+) {
+  let index = wildcardIndexes.get(table);
   if (index === undefined) {
     index = { byFolder: new Map(), others: [] };
-    for (const [symbol, path] of Object.entries(wildcardAliases)) {
-      if (path.endsWith(sep)) {
-        const aliases = index.byFolder.get(path);
+    for (const alias of toAliases(table)) {
+      if (alias.path.endsWith(sep)) {
+        const aliases = index.byFolder.get(alias.path);
         if (aliases === undefined) {
-          index.byFolder.set(path, [{ symbol, path }]);
+          index.byFolder.set(alias.path, [alias]);
         } else {
-          aliases.push({ symbol, path });
+          aliases.push(alias);
         }
       } else {
-        index.others.push({ symbol, path });
+        index.others.push(alias);
       }
     }
-    wildcardIndexes.set(wildcardAliases, index);
+    wildcardIndexes.set(table, index);
   }
   return index;
 }
 
 /**
  * The wildcard aliases whose target contains an absolute path, the longest
- * (most specific) target first, and aliases with the same target in the order
- * the table declares them.
+ * (most specific) target first. Aliases with the same target keep the order
+ * the resolver tries them in: `paths` or `alias` setting entries first, then
+ * package.json `imports` entries, each in the order its table declares them.
+ * Each alias is the same object on every call for the same table.
  */
 export function getWildcardAliasesContaining(
   absolutePath: string,
-  wildcardAliases: Aliases['wildcardAliases']
+  {
+    wildcardAliases,
+    subpathImports,
+  }: Pick<ParsedPackageSettings, 'wildcardAliases' | 'subpathImports'>
 ): WildcardAlias[] {
-  const { byFolder, others } = getWildcardIndex(wildcardAliases);
-  const containing = others.filter(({ path }) => absolutePath.startsWith(path));
-  for (
-    let end = absolutePath.indexOf(sep);
-    end !== -1;
-    end = absolutePath.indexOf(sep, end + 1)
-  ) {
-    const aliases = byFolder.get(absolutePath.slice(0, end + 1));
-    if (aliases !== undefined) {
-      containing.push(...aliases);
+  const containing: WildcardAlias[] = [];
+  for (const { byFolder, others } of [
+    getWildcardIndex(wildcardAliases, toPathsAliases),
+    getWildcardIndex(subpathImports.wildcard, toSubpathImportAliases),
+  ]) {
+    for (const alias of others) {
+      if (absolutePath.startsWith(alias.path)) {
+        containing.push(alias);
+      }
+    }
+    for (
+      let end = absolutePath.indexOf(sep);
+      end !== -1;
+      end = absolutePath.indexOf(sep, end + 1)
+    ) {
+      const aliases = byFolder.get(absolutePath.slice(0, end + 1));
+      if (aliases !== undefined) {
+        containing.push(...aliases);
+      }
     }
   }
 
-  // Two targets that contain one path and have the same length are the same
-  // target, so the stable sort keeps the table's order among them
+  // Two texts before the `*` that start one path and have the same length are
+  // the same text, so the stable sort keeps the order above among them
   return containing.sort((a, b) => b.path.length - a.path.length);
 }

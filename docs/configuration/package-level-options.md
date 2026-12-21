@@ -47,6 +47,33 @@ An alias's target names a file the way a relative import does (see [How a path n
 
 When more than one alias matches a module specifier, Import Integrity picks one the way TypeScript does, whatever order they are declared in: an alias without a star that matches exactly, else the starred alias with the longest prefix. It never tries a second alias, though an alias ignored for one of the reasons above doesn't claim any module specifiers, so another alias can. A module specifier that leaves nothing for the star, such as `@/` for `"@/*"`, names no file, as in TypeScript. If the alias it picks points at no file, and the module specifier is the package's own name or a subpath of it, the import reaches the [entry point](#entrypointfiles) with that specifier, as TypeScript tries the package's own name next. Otherwise, if the module specifier names a package listed in a `package.json`, the import is treated as an import of that package, the way TypeScript falls back to `node_modules`. This matters for a catch-all `"*"` alias, and for an alias such as `@app/*` whose prefix is shared with workspace packages.
 
+`alias` replaces the `paths` in `tsconfig.json`. The `imports` field of `package.json` is read either way.
+
+### `imports` in `package.json`
+
+Import Integrity reads the [`imports` field](https://nodejs.org/api/packages.html#subpath-imports) of each package's `package.json`, as aliases for module specifiers that start with `#`. A SvelteKit 3 project imports its `src/lib` folder through one:
+
+```json
+{
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*"
+  }
+}
+```
+
+An entry's key either has no `*`, or has one `*` anywhere. Its target can hold any number of `*`, and the text the key's `*` matched takes the place of each, as in Node.js. So `"#u/*": "./src/u/*.js"` reaches `src/u/b.ts` for `#u/b`, and `"#i/*.js": "./src/i/*.js"` matches only names that end in `.js`. A target with conditions gives the one target that the precedence of conditions below picks, and an array gives the first of its entries that names a target. A target under the `outDir` of `tsconfig.json` is read under `rootDir` instead, as TypeScript reads it, so `./dist/lib/*` reaches `src/lib`.
+
+The conditions are read in this order, whatever order the target lists them in: `node-addons`, `node`, `import`, `require`, `module-sync`, `default`, `types`. Import Integrity reads `exports` the same way.
+
+A target names files the way any alias's target does (see [How a path names a file](../guide/how-it-works#how-a-path-names-a-file)). So `#lib/x` reaches `src/lib/x.ts` under `"#lib/*": "./src/lib/*"`, as Vite resolves it, though TypeScript and Node.js read only `#lib/x.js` that way. [prefer-alias-imports](../rules/prefer-alias-imports/) writes only module specifiers that TypeScript and Node.js read.
+
+When an `alias` or `paths` entry and an `imports` entry both match a module specifier, the `alias` or `paths` entry wins, as TypeScript tries `paths` first. If it points at no file, the `imports` entry is used instead. Among `imports` entries, the one whose key is the module specifier wins, else the one with the longest text before the `*`, then the one with the longest key, as in Node.js.
+
+A file reads the `imports` of the nearest `package.json` above it, as in Node.js and TypeScript, and Import Integrity reads only the package's own. So in a file under another `package.json` in the package, such as `scripts/package.json` holding only `"type": "module"`, a module specifier that starts with `#` names no file.
+
+An entry whose target is `null` blocks the names it matches, as in Node.js, even beside a broader pattern that would match them. Import Integrity doesn't follow an entry whose target names a package (`"#dep": "some-package"`), a module of the runtime (`node:crypto`), or a file outside the package, and warns about it. Such an entry still claims the names it matches, which name no file. A key with more than one `*` is ignored with a warning, since Node.js never matches it. A module specifier that starts with `#` and that no entry matches names no file, and is never reported as an unlisted package.
+
 ## `entryPointFiles`
 
 Type: `Record<string, string>`
@@ -94,7 +121,7 @@ If you're not sure whether to use `entryPointFiles` or `externallyImportedFiles`
 
 Type: `string[]`
 
-Default: Next.js values if Next.js is detected, else `[]`
+Default: Next.js or SvelteKit values if either is detected, else `[]`
 
 Files whose exports are imported by external systems such as frameworks, not by code inside the codebase. All exports from any matching file are treated as externally imported and are exempted from unused-export analysis.
 
@@ -122,6 +149,7 @@ Inferred patterns are merged with any `externallyImportedFiles` you provide. The
 
 - **Config files.** Files matching `/*.config.*` (e.g. `eslint.config.mjs`, `vite.config.ts`, `tailwind.config.js`) are always included.
 - **Next.js routing files.** When Next.js is detected, the appropriate patterns are inferred for app router or pages router projects, with or without a `src/` directory. If your project uses both routers, only the app router defaults are inferred.
+- **SvelteKit files.** SvelteKit is detected when the package's `package.json` lists `@sveltejs/kit` and the package has a `src/routes` folder. The files SvelteKit reads from its default places are inferred, with a `.js` or `.ts` extension: `+page`, `+page.server`, `+layout`, `+layout.server` and `+server` anywhere under `src/routes`; `src/hooks`, `src/hooks.client`, `src/hooks.server`, `src/params`, `src/service-worker`, `src/instrumentation.server` and `src/env`, each as a file or as a folder's `index` file. When neither `src/params` nor `src/params/index` exists, the param matchers SvelteKit 2 reads from `src/params` are inferred too: each file there with no other dot in its name than the one before its extension, which leaves out a matcher's test, such as `slug.test.ts`. If you move these files in SvelteKit's config, add their patterns to `externallyImportedFiles`.
 
 ### Use with `entryPointFiles`
 

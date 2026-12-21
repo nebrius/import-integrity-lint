@@ -1,0 +1,7 @@
+{
+  "name": "sveltekit-adapter-fixture",
+  "type": "module",
+  "peerDependencies": {
+    "@sveltejs/kit": "^3.0.0"
+  }
+}

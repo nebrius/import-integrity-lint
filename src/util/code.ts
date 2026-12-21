@@ -128,9 +128,24 @@ export function findModuleFile(
 ): string | undefined {
   const file = path.endsWith(sep)
     ? undefined
-    : ((getSubstituteCandidates(path) ?? [path]).find(hasFile) ??
+    : (findWrittenModuleFile(path, hasFile) ??
       getImplicitCandidates(path).find(hasFile));
   return file ?? getImplicitCandidates(join(path, 'index')).find(hasFile);
+}
+
+/**
+ * The file a path names as written, given a test for whether a file exists:
+ * the SUBSTITUTE and EXACT states of `findModuleFile`, with no extension or
+ * index file added. TypeScript reads a package.json `imports` target this
+ * way, and so does Node.js, which runs the `.js` file a `.ts` one compiles to.
+ */
+export function findWrittenModuleFile(
+  path: string,
+  hasFile: (candidate: string) => boolean
+): string | undefined {
+  return path.endsWith(sep)
+    ? undefined
+    : (getSubstituteCandidates(path) ?? [path]).find(hasFile);
 }
 
 const DECLARATION_EXTENSION_BY_IMPLEMENTATION: Partial<Record<string, string>> =

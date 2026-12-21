@@ -12,12 +12,14 @@ A module specifier is a built-in module when it is one of these:
 
 1. **One of Node.js's own modules**, with or without the `node:` prefix (`fs`, `node:fs`). Any `node:` specifier counts, including a module newer than the Node.js running the linter.
 2. **Bun's `bun`.**
-3. **A specifier with a prefix that no alias claims**, such as `bun:test`, `cloudflare:workers`, `astro:content` or `virtual:pwa-register`. A prefix is a letter followed by one or more letters, digits, `+` or `-`, and then a colon. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in module.
+3. **A name that starts with `$` and that no alias claims**, which is one of SvelteKit's own modules, such as `$app/navigation` or `$app/state`. No package name can contain a `$`. On SvelteKit 2, the `paths` SvelteKit generates claim `$lib` and `$app/types`, so neither is a built-in module.
+4. **A specifier with a prefix that no alias claims**, such as `bun:test`, `cloudflare:workers`, `astro:content` or `virtual:pwa-register`. A prefix is a letter followed by one or more letters, digits, `+` or `-`, and then a colon. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in module.
 
 A module's provider is the environment that defines it:
 
 - `node` for Node.js's own modules, with or without the prefix
 - `bun` for `bun` and every `bun:` module
+- `sveltekit` for a name that starts with `$`
 - otherwise the prefix without its colon, such as `cloudflare` for `cloudflare:workers`, `astro` for `astro:content` and `virtual` for `virtual:pwa-register`
 
 Type-only imports and re-exports are reported too.
@@ -47,6 +49,10 @@ import path from 'path';
 import { $ } from 'bun';
 import { test } from 'bun:test';
 import { readFile } from 'node:fs';
+
+// SvelteKit code, with `allow: 'sveltekit'`
+import { goto } from '$app/navigation';
+import { page } from '$app/state';
 ```
 
 ## Configuration
@@ -67,6 +73,7 @@ The providers whose built-in modules the code may import, which names the enviro
 | Node.js            | `'node'`                                                         |
 | Bun                | `['bun', 'node']`                                                |
 | Cloudflare Workers | `'cloudflare'`, or `['cloudflare', 'node']` with `nodejs_compat` |
+| SvelteKit          | `'sveltekit'`, or `['sveltekit', 'node']` for server code        |
 
 A provider names who defines a module, not who can run it. Bun, Deno, and Cloudflare Workers with the `nodejs_compat` flag all implement Node.js's `node:` modules, so code for them allows `node` beside its own provider.
 

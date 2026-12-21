@@ -85,6 +85,51 @@ import { Button } from '@/components/Button';
 import { helper } from '@/utils/helper';
 ```
 
+## `imports` in `package.json`
+
+The entries of the [`imports` field](../../configuration/package-level-options#imports-in-package-json) of `package.json` are aliases like any other. TypeScript and Node.js read an `imports` target as written, with `.js` standing for `.ts`, and add no extension or index file. So the rule writes a module specifier through an `imports` entry only when the entry's target names the file that way. Given this `package.json`, as SvelteKit 3 scaffolds it:
+
+```json
+{
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*"
+  }
+}
+```
+
+```js
+// src/routes/+page.ts
+
+// Wrong: use '#lib/utils.js'
+import { helper } from '../lib/utils.js';
+
+// Wrong: use '#lib'
+import { lib } from '../lib/index.js';
+
+// Correct: '#lib/utils' names src/lib/utils, with no extension, which
+// TypeScript doesn't read
+import { helper } from '../lib/utils';
+```
+
+A target's text after its `*` is part of the specifier the rule writes. Under `"#u/*": "./src/u/*.js"`, both `../u/b` and `../u/b.js` become `#u/b`, and under `"#i/*.js": "./src/i/*.js"`, both `../i/c` and `../i/c.js` become `#i/c.js`.
+
+## When an import is left as written
+
+The rule reports an import only when the module specifier it would write names the same file as the one written, resolved from the same file. So a relative import is left as written when:
+
+- Every alias spelling names another file, or none. With both `src/utils.ts` and `src/utils/index.ts`, `..` from inside `src/utils/` names the index file, and `@/utils` names `src/utils.ts`.
+- An `imports` entry's spelling would need an extension or index file added to reach the file, as `#lib/utils` above would.
+- The `imports` entry the spelling goes through has conditions, which may name a different file for each tool, or a target of `null`, which blocks the names it matches.
+- The importing file is under another `package.json` inside the package, which Node.js and TypeScript read its names that start with `#` through instead.
+
+An alias import is left as written when it goes through:
+
+- An alias or `imports` entry whose key has no `*`, which the rule prefers to a relative import of the same file.
+- An `imports` entry with conditions.
+
+The rule never rewrites a relative import to go through an `imports` entry whose target doesn't hold exactly one `*`, such as `"#half/*": "./src/half.js"`, which names one file for every name. An import through such an entry is still made relative when the file is local.
+
 ## Configuration
 
 ### Options

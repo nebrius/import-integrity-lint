@@ -1,0 +1,7 @@
+{
+  "name": "sveltekit3paramsfolder-fixture",
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/kit": "^3.0.0"
+  }
+}

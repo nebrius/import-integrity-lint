@@ -3,14 +3,19 @@ import { dirname, relative, resolve } from 'node:path';
 import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
-import { resolveModuleSpecifier } from '../../module/computeResolvedInfo.js';
+import {
+  resolveAlias,
+  resolveModuleSpecifier,
+} from '../../module/computeResolvedInfo.js';
 import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
 import type { BaseModuleSpecifierNodeRange } from '../../types/base.js';
+import type { WildcardAlias } from '../../util/alias.js';
+import { getWildcardAliasesContaining } from '../../util/alias.js';
 import {
-  getAliasTarget,
-  getWildcardAliasesContaining,
-} from '../../util/alias.js';
-import { getTextForRange, isRelativeSpecifier } from '../../util/code.js';
+  findWrittenModuleFile,
+  getTextForRange,
+  isRelativeSpecifier,
+} from '../../util/code.js';
 import {
   convertToUnixishPath,
   splitPathIntoSegments,
@@ -30,7 +35,7 @@ const schema = z
 type Options = z.infer<typeof schema>;
 
 // Whether a table has no keys, found without listing them
-function isEmpty(table: Record<string, string>) {
+function isEmpty(table: Record<string, unknown>) {
   for (const _key in table) {
     return false;
   }
@@ -44,15 +49,24 @@ function isEmpty(table: Record<string, string>) {
 // an alias keyed on the package's own name with no file behind it, such as a
 // tsconfig `paths` entry into build output. An import through it reaches the
 // entry point, but TypeScript reads the alias's target once that exists, so a
-// relative import rewritten to it could change the file TypeScript reads. The
-// first alias for a file wins. No alias key is a relative path, so
-// where it is resolved from changes only whether a name with no file behind it
-// is a listed package, and it names no file either way.
+// relative import rewritten to it could change the file TypeScript reads.
 //
-// The map depends only on the fixed aliases and on which files the package
-// has. A package info never gains or loses a file, since a change to the set
-// of files builds a new one, so the map is built once per package info and not
-// for every file linted.
+// An exact package.json `imports` entry counts when its target names the file
+// as written (see `findFileAsWritten`), so `"#lib": "./src/lib"`, which names
+// a folder, doesn't, and neither does one with conditions. The fixed aliases of
+// `paths` or the `alias` setting come first, and the first alias for a file
+// wins.
+//
+// No alias key is a relative path, so where an alias is resolved from changes
+// only whether a name with no file behind it is a listed package, which names
+// no file either way, and whether a name that starts with `#` reads the
+// package's own package.json, which the rule checks again from the file it
+// lints.
+//
+// The map depends only on the fixed aliases, the `imports` table and which
+// files the package has. A package info never gains or loses a file, since a
+// change to the set of files builds a new one, so the map is built once per
+// package info and not for every file linted.
 const fixedAliasByFileCache = new WeakMap<
   AnalyzedPackageInfo,
   Map<string, string>
@@ -61,22 +75,67 @@ const fixedAliasByFileCache = new WeakMap<
 function getFixedAliasByFile(packageInfo: AnalyzedPackageInfo) {
   let fixedAliasByFile = fixedAliasByFileCache.get(packageInfo);
   if (fixedAliasByFile === undefined) {
-    const { fixedAliases, packageRootDir } = packageInfo;
+    const { fixedAliases, subpathImports, packageRootDir } = packageInfo;
     const withoutOwnName = { ...packageInfo, packageName: undefined };
-    fixedAliasByFile = new Map();
-    for (const alias of Object.keys(fixedAliases)) {
-      const file = resolveModuleSpecifier(
-        withoutOwnName,
-        packageRootDir,
-        alias
-      ).resolvedModulePath;
-      if (file !== undefined && !fixedAliasByFile.has(file)) {
-        fixedAliasByFile.set(file, alias);
+    const resolveFile = (alias: string) =>
+      resolveModuleSpecifier(withoutOwnName, packageRootDir, alias)
+        .resolvedModulePath;
+    const aliasByFile = new Map<string, string>();
+    const addAlias = (alias: string, file: string | undefined) => {
+      if (file !== undefined && !aliasByFile.has(file)) {
+        aliasByFile.set(file, alias);
       }
+    };
+    for (const alias of Object.keys(fixedAliases)) {
+      addAlias(alias, resolveFile(alias));
     }
+    for (const alias of Object.keys(subpathImports.exact)) {
+      addAlias(alias, findFileAsWritten(packageInfo, packageRootDir, alias));
+    }
+    fixedAliasByFile = aliasByFile;
     fixedAliasByFileCache.set(packageInfo, fixedAliasByFile);
   }
   return fixedAliasByFile;
+}
+
+// The file a specifier names through the alias it goes through from a file,
+// read the way Node.js and TypeScript read a package.json `imports` target:
+// as written, with `.js` standing for `.ts`, and no extension or index file
+// added (see `findWrittenModuleFile`). `undefined` when no alias claims the
+// specifier, or the alias has no target, or has conditions, which may name a
+// different file for each tool. The resolver tries a target as written first,
+// so a file found here is also the file the specifier resolves to.
+function findFileAsWritten(
+  packageInfo: AnalyzedPackageInfo,
+  filePath: string,
+  specifier: string
+) {
+  const alias = resolveAlias(packageInfo, filePath, specifier);
+  return alias?.target === undefined || alias.isConditional
+    ? undefined
+    : findWrittenModuleFile(alias.target, (candidate) =>
+        packageInfo.files.has(candidate)
+      );
+}
+
+// The specifier that names a path through a wildcard alias whose target's
+// text before the `*` starts it: the rest of the path, less the target's text
+// after the `*` when the rest ends with it, between the key's text before and
+// after the `*`. So `./src/u/b.js` and `./src/u/b` are both `#u/b` through
+// `"#u/*": "./src/u/*.js"`, and `./src/i/c` is `#i/c.js` through
+// `"#i/*.js": "./src/i/*.js"`.
+function spellThrough(
+  { keyPrefix, keySuffix, path, pathSuffix }: WildcardAlias,
+  absolutePath: string
+) {
+  const rest = convertToUnixishPath(absolutePath.slice(path.length));
+  return (
+    keyPrefix +
+    (pathSuffix !== '' && rest.endsWith(pathSuffix)
+      ? rest.slice(0, -pathSuffix.length)
+      : rest) +
+    keySuffix
+  );
 }
 
 function getAliasInternalPathSegments(absolutePath: string, aliasPath: string) {
@@ -149,10 +208,15 @@ export const preferAliasImports = createRule<
 
     // The aliases the resolver used, so that a specifier this rule writes and
     // the check below that resolves it cannot disagree
-    const { wildcardAliases, fixedAliases } = packageInfo;
+    const { wildcardAliases, fixedAliases, subpathImports } = packageInfo;
 
     // No aliases configured — nothing to enforce
-    if (isEmpty(wildcardAliases) && isEmpty(fixedAliases)) {
+    if (
+      isEmpty(wildcardAliases) &&
+      isEmpty(fixedAliases) &&
+      isEmpty(subpathImports.exact) &&
+      subpathImports.wildcard.length === 0
+    ) {
       return {};
     }
     const fixedAliasByFile = getFixedAliasByFile(packageInfo);
@@ -165,7 +229,7 @@ export const preferAliasImports = createRule<
     // Pre-compute the current file's "home alias" for relative-if-local mode
     const homeAlias = getWildcardAliasesContaining(
       context.filename,
-      wildcardAliases
+      packageInfo
     ).at(0);
 
     // Whether a file under a wildcard alias is local to the file being linted:
@@ -175,17 +239,14 @@ export const preferAliasImports = createRule<
     // never the one a specifier is spelled through, so "write this relative
     // import through an alias" and "write this alias import relative" are
     // exact opposites.
-    function isLocal(
-      resolvedModulePath: string,
-      alias: { symbol: string; path: string }
-    ) {
-      if (homeAlias === undefined || alias.symbol !== homeAlias.symbol) {
+    function isLocal(resolvedModulePath: string, alias: WildcardAlias) {
+      if (alias !== homeAlias) {
         return false;
       }
       const sharedPathDepth = getSharedPathDepth(
         context.filename,
         resolvedModulePath,
-        homeAlias.path
+        alias.path
       );
       return (
         sharedPathDepth !== undefined && sharedPathDepth >= minSharedPathDepth
@@ -206,6 +267,17 @@ export const preferAliasImports = createRule<
       );
     }
 
+    // Whether a specifier this rule would write through a package.json
+    // `imports` entry names the file the way Node.js and TypeScript read it
+    // (see `findFileAsWritten`), which also means it names the same file as
+    // the one written
+    function namesFileAsWritten(specifier: string, resolvedModulePath: string) {
+      return (
+        findFileAsWritten(packageInfo, context.filename, specifier) ===
+        resolvedModulePath
+      );
+    }
+
     // The spelling of a relative import through a wildcard alias that names
     // the same file, or `undefined` when there is none or the file is local.
     // Each wildcard alias containing the file is tried, longest target first,
@@ -219,7 +291,7 @@ export const preferAliasImports = createRule<
     ) {
       const containingAliases = getWildcardAliasesContaining(
         resolvedModulePath,
-        wildcardAliases
+        packageInfo
       );
       const longestAlias = containingAliases.at(0);
       if (
@@ -233,13 +305,17 @@ export const preferAliasImports = createRule<
         dirname(context.filename),
         moduleSpecifier
       );
-      return containingAliases
-        .map(
-          ({ symbol, path }) =>
-            symbol +
-            convertToUnixishPath(absoluteSpecifierPath.slice(path.length))
-        )
-        .find((spelling) => namesSameFile(spelling, resolvedModulePath));
+      for (const alias of containingAliases) {
+        const spelling = spellThrough(alias, absoluteSpecifierPath);
+        if (
+          alias.isSubpathImport
+            ? namesFileAsWritten(spelling, resolvedModulePath)
+            : namesSameFile(spelling, resolvedModulePath)
+        ) {
+          return spelling;
+        }
+      }
+      return undefined;
     }
 
     function reportRewrite(
@@ -288,11 +364,17 @@ export const preferAliasImports = createRule<
       if (isRelativeSpecifier(moduleSpecifier)) {
         // --- Relative import: check if it should use an alias ---
 
-        // A fixed alias for the file comes first. The map was built by
-        // resolving each alias, so it names this file, and a fixed alias is
-        // never local. Otherwise, a wildcard spelling that names the file.
+        // A fixed alias for the file comes first, and is never local. The map
+        // was built by resolving each alias, and the alias still has to name
+        // the file from here, which an `imports` entry doesn't from a file
+        // under a package.json of its own. Otherwise, a wildcard spelling that
+        // names the file.
+        const fixedAlias = fixedAliasByFile.get(resolvedModulePath);
         const newSpecifier =
-          fixedAliasByFile.get(resolvedModulePath) ??
+          (fixedAlias !== undefined &&
+          namesSameFile(fixedAlias, resolvedModulePath)
+            ? fixedAlias
+            : undefined) ??
           getWildcardSpelling(moduleSpecifier, resolvedModulePath);
         if (newSpecifier !== undefined) {
           reportRewrite(
@@ -306,16 +388,20 @@ export const preferAliasImports = createRule<
         // --- Alias import: check if it should be relative ---
 
         // The other branch always rewrites a relative import of a file that
-        // has a fixed alias, so rewriting the alias import here would make
-        // each branch's fix the other's error. The own-property test keeps a
-        // specifier such as `constructor` from matching Object.prototype.
-        if (Object.hasOwn(fixedAliases, moduleSpecifier)) {
+        // has a fixed alias or an exact `imports` entry, so rewriting the
+        // alias import here would make each branch's fix the other's error.
+        // The own-property test keeps a specifier such as `constructor` from
+        // matching Object.prototype.
+        if (
+          Object.hasOwn(fixedAliases, moduleSpecifier) ||
+          Object.hasOwn(subpathImports.exact, moduleSpecifier)
+        ) {
           continue;
         }
 
         const longestAlias = getWildcardAliasesContaining(
           resolvedModulePath,
-          wildcardAliases
+          packageInfo
         ).at(0);
         if (
           longestAlias === undefined ||
@@ -324,17 +410,27 @@ export const preferAliasImports = createRule<
           continue;
         }
 
-        // The path the specifier names through the alias it was written with,
-        // which need not be the alias that decided locality. A specifier that
-        // no alias claims, though it reaches a file, is the package's own
-        // name, which this rule leaves as written, since it rewrites only
-        // aliases.
-        const aliasTarget = getAliasTarget(moduleSpecifier, packageInfo);
-        if (aliasTarget === undefined) {
+        // The path the specifier names through the alias it reached the file
+        // through, which need not be the alias that decided locality, and for
+        // a name that starts with `#` may be an `imports` entry after a
+        // `paths` entry gave way. A specifier that no alias claims, though it
+        // reaches a file, is the package's own name, which this rule leaves
+        // as written, since it rewrites only aliases. An `imports` entry with
+        // conditions may name a different file for each tool, so an import
+        // through one is left as written. One whose target doesn't hold
+        // exactly one `*` is made relative like any other: the other branch
+        // never writes through it, and leaves the relative import alone,
+        // since it is local.
+        const alias = resolveAlias(
+          packageInfo,
+          context.filename,
+          moduleSpecifier
+        );
+        if (alias?.target === undefined || alias.isConditional) {
           continue;
         }
         const newSpecifier = toDotRelativePath(
-          relative(dirname(context.filename), aliasTarget)
+          relative(dirname(context.filename), alias.target)
         );
 
         if (namesSameFile(newSpecifier, resolvedModulePath)) {

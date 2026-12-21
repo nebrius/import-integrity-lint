@@ -70,6 +70,14 @@ The [no-unnamed-entry-point-exports](../rules/no-unnamed-entry-point-exports/) r
 
 If you pass a file pattern or path to ESLint, ESLint applies case insensitivity inconsistently. For example, given a file at `src/someFile.ts`, running `eslint src/somefile.ts` causes ESLint to parse the file but report the filename internally as `src/somefile.ts`. Import Integrity, however, only knows about the file at `src/someFile.ts`, which can lead to import resolution mismatches.
 
+### Svelte, Vue and Astro components are not read
+
+Import Integrity reads only JavaScript and TypeScript files, so it doesn't see the imports in a `.svelte`, `.vue` or `.astro` file. An export that only components import is reported by [no-unused-exports](../rules/no-unused-exports/), and [no-cycle](../rules/no-cycle/) misses a cycle that runs through a component.
+
+### An `imports` target that names a package is not followed
+
+An entry of the [`imports` field](../configuration/package-level-options#imports-in-package-json) of `package.json` whose target names a package, such as `"#dep": "some-package"`, or a module of the runtime, such as `node:crypto`, is not followed, and Import Integrity warns about it. An import through it names no file, so rules that check packages, such as [no-unlisted-dependencies](../rules/no-unlisted-dependencies/), don't check it.
+
 ### Entry-point patterns with multiple wildcards are not supported
 
 According to the Node.js spec, it's legal to define an export pattern with multiple wildcards:

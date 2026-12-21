@@ -16,6 +16,27 @@ const ROOT = join('/', 'project');
 const SRC = join(ROOT, 'src') + '/';
 const TESTS = join(ROOT, 'tests', 'e2e') + '/';
 
+// A wildcard `imports` entry as settings store one: the key and the absolute
+// target, each split at its `*`
+function wildcard(
+  key: string,
+  target: string | null,
+  isConditional = false
+): WildcardSubpathImport {
+  const [keyPrefix, keySuffix] = key.split('*');
+  return {
+    keyPrefix,
+    keySuffix,
+    target: target === null ? undefined : splitTarget(target),
+    isConditional,
+  };
+}
+
+function splitTarget(target: string) {
+  const [first, ...rest] = target.split('*');
+  return [join(ROOT, first), ...rest];
+}
+
 describe('getAliasTarget', () => {
   it('prefers an exact alias to a wildcard alias that also matches', () => {
     expect(
@@ -131,9 +152,10 @@ describe('getWildcardAliasesContaining', () => {
   const BUTTON = join(ROOT, 'src', 'components', 'Button.ts');
 
   function getSymbols(path: string, wildcardAliases: Record<string, string>) {
-    return getWildcardAliasesContaining(path, wildcardAliases).map(
-      ({ symbol }) => symbol
-    );
+    return getWildcardAliasesContaining(path, {
+      wildcardAliases,
+      subpathImports: { exact: {}, wildcard: [] },
+    }).map(({ keyPrefix }) => keyPrefix);
   }
 
   it.each([
@@ -186,30 +208,63 @@ describe('getWildcardAliasesContaining', () => {
     expect(getSymbols(BUTTON, { '@c/': COMPONENTS_DIR })).toEqual(['@c/']);
     expect(getSymbols(BUTTON, { '@/': SRC_DIR })).toEqual(['@/']);
   });
+
+  describe('with package.json `imports`', () => {
+    function getKeys(
+      path: string,
+      wildcardAliases: Record<string, string>,
+      subpathImportWildcards: WildcardSubpathImport[]
+    ) {
+      return getWildcardAliasesContaining(path, {
+        wildcardAliases,
+        subpathImports: { exact: {}, wildcard: subpathImportWildcards },
+      }).map(({ keyPrefix, keySuffix }) => `${keyPrefix}*${keySuffix}`);
+    }
+
+    it('splits the key and the target at the `*`', () => {
+      expect(
+        getWildcardAliasesContaining(join(ROOT, 'src', 'u', 'b.ts'), {
+          wildcardAliases: {},
+          subpathImports: {
+            exact: {},
+            wildcard: [wildcard('#u/*.js', 'src/u/*.js')],
+          },
+        })
+      ).toEqual([
+        {
+          keyPrefix: '#u/',
+          keySuffix: '.js',
+          path: join(ROOT, 'src', 'u') + sep,
+          pathSuffix: '.js',
+          isSubpathImport: true,
+        },
+      ]);
+    });
+
+    it('puts the longest target first, and `paths` before `imports`', () => {
+      expect(
+        getKeys(BUTTON, { '@/': SRC_DIR }, [
+          wildcard('#/*', 'src/*'),
+          wildcard('#c/*', 'src/components/*'),
+        ])
+      ).toEqual(['#c/*', '@/*', '#/*']);
+    });
+
+    it('leaves out an entry that a specifier is never written through', () => {
+      // Conditions, no target, and a target without exactly one `*`
+      expect(
+        getKeys(BUTTON, {}, [
+          wildcard('#a/*', 'src/*', true),
+          wildcard('#b/*', null),
+          wildcard('#c/*', 'src/*/*.ts'),
+          wildcard('#d/*', 'src/components/Button.ts'),
+        ])
+      ).toEqual([]);
+    });
+  });
 });
 
 describe('getSubpathImport', () => {
-  // A wildcard entry as settings store one: the key and the absolute target,
-  // each split at its `*`
-  function wildcard(
-    key: string,
-    target: string | null,
-    isConditional = false
-  ): WildcardSubpathImport {
-    const [keyPrefix, keySuffix] = key.split('*');
-    return {
-      keyPrefix,
-      keySuffix,
-      target: target === null ? undefined : splitTarget(target),
-      isConditional,
-    };
-  }
-
-  function splitTarget(target: string) {
-    const [first, ...rest] = target.split('*');
-    return [join(ROOT, first), ...rest];
-  }
-
   function getTarget(specifier: string, subpathImports: SubpathImports) {
     return getSubpathImport(specifier, subpathImports)?.target;
   }

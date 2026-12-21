@@ -53,8 +53,11 @@ This phase goes through every import/reexport entry from the first phase and res
 Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or third party) in a very specific order:
 
 1. A built-in module that has a fixed name: one of Node.js's, as reported by `builtinModules` in the `node:module` module, or any `node:` specifier, or Bun's `bun`
-2. A file within the current `packageRootDir`, aka first party, through a relative path, an alias, or the package's own name, which reaches the entry point with that specifier
-3. A built-in module that a runtime or bundler plugin provides: any other specifier with a prefix that no alias claimed, such as `bun:test`, `astro:content` or `virtual:pwa-register`, since no package name can contain a colon. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in.
+2. A file within the current `packageRootDir`, aka first party, through a relative path, an alias, or the package's own name, which reaches the entry point with that specifier. An alias is a `paths` or [`alias`](../configuration/package-level-options#alias) entry, or for a name that starts with `#`, an entry of the [`imports` field](../configuration/package-level-options#imports-in-package-json) of `package.json`, which comes after a `paths` or `alias` entry that points at no file
+3. A module specifier that no alias claimed and that no package name can have, since none can contain a `$`, `#` or colon:
+   - A name that starts with `$` is one of SvelteKit's own modules, such as `$app/navigation`, a built-in module that SvelteKit provides
+   - A name that starts with `#` names no file, since no `imports` entry matched it
+   - Any other specifier with a prefix is a built-in module that a runtime or bundler plugin provides, such as `bun:test`, `astro:content` or `virtual:pwa-register`. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in.
 4. A third party module
 
 Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move third party module resolution to the end, and can "default" to imports being third party imports if not found in memory (the only case where file-system lookups are usually needed).

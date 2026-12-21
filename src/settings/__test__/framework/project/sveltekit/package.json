@@ -1,0 +1,7 @@
+{
+  "name": "sveltekit-fixture",
+  "type": "module",
+  "devDependencies": {
+    "@sveltejs/kit": "^3.0.0"
+  }
+}

@@ -195,7 +195,7 @@ function findPackageFile(packageInfo: ResolutionInputs, path: string) {
  * alias specifier ending in `/` under a `*`. As in tsc, a `/` at the end of
  * the key of an alias without a `*` plays no part.
  */
-function resolveAlias(
+export function resolveAlias(
   packageInfo: ResolutionInputs,
   filePath: string,
   specifier: string
@@ -213,12 +213,11 @@ function resolveAlias(
       readsOwnPackageJson(packageInfo, filePath)
     ) {
       return {
-        target: subpathImport.target,
+        ...subpathImport,
         file:
           subpathImport.target === undefined
             ? undefined
             : findPackageFile(packageInfo, subpathImport.target),
-        isConditional: subpathImport.isConditional,
       };
     }
   }
