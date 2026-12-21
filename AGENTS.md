@@ -66,6 +66,7 @@ The canonical list of rules lives in [src/plugin.ts](src/plugin.ts) and is docum
 - Tests are located in `__test__` directories alongside the code they test
 - Rule tests use `@typescript-eslint/rule-tester`
 - Test projects for integration tests are in `__test__/project/` subdirectories
+- A test that writes files on disk works on a copy of its project (`copyTestProject` in `src/__test__/util.ts`) or in a temp folder, since test files run in parallel and other ones read the checked-in test projects
 
 ### Key Dependencies
 

@@ -3,7 +3,11 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { getEntryPoints, setFileDetails } from '../../../../__test__/util.js';
+import {
+  copyTestProject,
+  getEntryPoints,
+  setFileDetails,
+} from '../../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../../settings/settings.js';
 import {
   getAllPackageSettings,
@@ -55,7 +59,9 @@ function findExport(fileDetails: AnalyzedCodeFileDetails, exportName: string) {
 
 // project/monorepo/yarn.lock is load-bearing: @manypkg uses it to detect this
 // fixture as a Yarn-workspaces monorepo.
-const MONOREPO_DIR = join(import.meta.dirname, 'project', 'monorepo');
+const MONOREPO_DIR = copyTestProject(
+  join(import.meta.dirname, 'project', 'monorepo')
+);
 const PACKAGES_DIR = join(MONOREPO_DIR, 'packages');
 const PACKAGE_A_DIR = join(PACKAGES_DIR, 'packageA');
 const PACKAGE_B_DIR = join(PACKAGES_DIR, 'packageB');

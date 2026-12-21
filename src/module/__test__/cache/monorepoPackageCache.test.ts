@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  copyTestProject,
   getEntryPoints,
   type StrippedAnalyzedFileDetails,
 } from '../../../__test__/util.js';
@@ -57,7 +58,9 @@ function expectNoDuplicateExternalImporters(
   }
 }
 
-const MONOREPO_DIR = join(import.meta.dirname, 'project', 'monorepo');
+const MONOREPO_DIR = copyTestProject(
+  join(import.meta.dirname, 'project', 'monorepo')
+);
 const PACKAGE_ONE_DIR = join(MONOREPO_DIR, 'packages', 'packageOne');
 const PACKAGE_TWO_DIR = join(MONOREPO_DIR, 'packages', 'packageTwo');
 

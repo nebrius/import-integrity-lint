@@ -4,7 +4,10 @@ import { join, sep } from 'node:path';
 import ignore from 'ignore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
+import {
+  copyTestProject,
+  type StrippedAnalyzedFileDetails,
+} from '../../../__test__/util.js';
 import type { ParsedPackageSettings } from '../../../settings/settings.js';
 import {
   _testOnlyResetPackageInfo,
@@ -14,7 +17,9 @@ import {
   updateCacheFromFileSystem,
 } from '../../module.js';
 
-const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project', 'singlerepo');
+const TEST_PACKAGE_DIR = copyTestProject(
+  join(import.meta.dirname, 'project', 'singlerepo')
+);
 const FILE_A = join(TEST_PACKAGE_DIR, 'a.ts');
 const FILE_B = join(TEST_PACKAGE_DIR, 'b.ts');
 const FILE_TS_NEW = join(TEST_PACKAGE_DIR, 'new.ts');

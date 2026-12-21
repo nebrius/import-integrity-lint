@@ -1,3 +1,9 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll } from 'vitest';
+
 import { computeFileDetails } from '../module/computeBaseInfo.js';
 import type {
   AnalyzedBarrelImport,
@@ -230,4 +236,22 @@ export function getEntryPoints(info: AnalyzedPackageInfo) {
     }
   }
   return entryPoints;
+}
+
+/**
+ * A copy of a test project in a new temp folder, for a test that writes files
+ * on disk. Test files run in parallel, and others read the checked-in test
+ * projects, so no test changes them. The copy has an empty `.git` folder at its
+ * root, as a repository does, so the walk for `.gitignore` files stops there.
+ * It is removed after the tests of the file, or the describe block, that made
+ * it.
+ */
+export function copyTestProject(projectDir: string) {
+  const copyDir = mkdtempSync(join(tmpdir(), 'import-integrity-test-'));
+  cpSync(projectDir, copyDir, { recursive: true });
+  mkdirSync(join(copyDir, '.git'));
+  afterAll(() => {
+    rmSync(copyDir, { recursive: true, force: true });
+  });
+  return copyDir;
 }

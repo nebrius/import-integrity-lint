@@ -13,7 +13,9 @@ import { computeFileDetails } from '../../../computeBaseInfo.js';
 const SRC_DIR = join(import.meta.dirname, '..', '..', '..', '..');
 
 // Every code file in the test projects, which between them hold each kind of
-// statement the plugin reads, including the ones that need the syntax tree
+// statement the plugin reads, including the ones that need the syntax tree. No
+// test changes these files while this reads them, since a test that writes
+// files works on a copy (`copyTestProject`)
 const FIXTURES = readdirSync(SRC_DIR, { recursive: true, encoding: 'utf-8' })
   .filter(
     (path) =>
