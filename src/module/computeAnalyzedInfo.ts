@@ -529,7 +529,8 @@ function resolveName(
  * reached: a JavaScript export that is only ever imported as a type is still
  * used. The declaration's answer wins, since it describes the module, but
  * when the declaration itself holds the export the root is still reported as
- * the module, which is what rules compare against.
+ * the module, since `rootModulePath` names a module, as `resolvedModulePath`
+ * does.
  */
 function searchTarget(
   ctx: Context,

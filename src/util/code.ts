@@ -173,6 +173,29 @@ export function getDeclarationPathFor(
   return implementationPath.slice(0, -extension.length) + declarationExtension;
 }
 
+/**
+ * The JavaScript implementations a declaration file can describe, the reverse
+ * of `getDeclarationPathFor`, e.g. `foo.js` and `foo.jsx` for `foo.d.ts`, or
+ * `foo.mjs` for `foo.d.mts`. Any other file describes none.
+ */
+export function getImplementationPathsFor(declarationPath: string): string[] {
+  const implementationPaths: string[] = [];
+  for (const [implementationExtension, declarationExtension] of Object.entries(
+    DECLARATION_EXTENSION_BY_IMPLEMENTATION
+  )) {
+    if (
+      declarationExtension !== undefined &&
+      declarationPath.endsWith(declarationExtension)
+    ) {
+      implementationPaths.push(
+        declarationPath.slice(0, -declarationExtension.length) +
+          implementationExtension
+      );
+    }
+  }
+  return implementationPaths;
+}
+
 // Node's own modules. Names starting with `_` are internal to Node and not
 // meant to be imported. Some newer modules are listed only with their `node:`
 // prefix (`node:sea`, `node:test`).

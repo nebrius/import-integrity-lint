@@ -1,16 +1,35 @@
+import type {
+  AnalyzedCodeFileDetails,
+  AnalyzedOtherFileDetails,
+} from '../../types/analyzed.js';
+import { getImplementationPathsFor } from '../../util/code.js';
 import { createReporter, createRule, getESMInfo } from '../util.js';
+
+// Whether a file is one the package's users or a framework import: an entry
+// point, or an externally imported file
+function isEntryPointFile(
+  fileDetails: AnalyzedCodeFileDetails | AnalyzedOtherFileDetails | undefined
+) {
+  return (
+    fileDetails?.fileType === 'code' &&
+    (fileDetails.entryPointSpecifier !== undefined ||
+      fileDetails.isExternallyImported)
+  );
+}
 
 export const noEntryPointImports = createRule({
   name: 'no-entry-point-imports',
   meta: {
     docs: {
-      description: 'Ensures that exports in entry point files are not imported',
+      description:
+        'Ensures that entry point files are not imported or re-exported from inside their package',
     },
     schema: [],
     fixable: undefined,
     type: 'problem',
     messages: {
-      noEntryPointImports: 'Entry point exports should not be imported',
+      noEntryPointImports:
+        'Entry point files should not be imported from inside their package',
     },
     defaultOptions: [],
   },
@@ -31,41 +50,33 @@ export const noEntryPointImports = createRule({
       return {};
     }
 
-    for (const importEntry of fileInfo.singleImports) {
-      if (importEntry.rootModuleType !== 'firstPartyCode') {
-        continue;
-      }
-      // The root module, not the root export, decides, since a JavaScript
-      // entry point's types live in its declaration file, which is not itself
-      // an entry point
-      const rootFileDetails = packageInfo.files.get(importEntry.rootModulePath);
+    // The file a statement names decides, whatever the statement takes from
+    // it, a type-only statement included, and not the file a name comes from.
+    // A dynamic import is left out, as the README explains. So are an entry
+    // point's own re-exports: one entry point that re-exports another, such as
+    // a Next.js page that re-exports another page, hides nothing, since an
+    // import of either from inside the package is reported where it is
+    // written. A declaration beside a JavaScript file is one module with it,
+    // so it is part of an entry point when the JavaScript file is one.
+    const isInEntryPoint = [
+      context.filename,
+      ...getImplementationPathsFor(context.filename),
+    ].some((filePath) => isEntryPointFile(packageInfo.files.get(filePath)));
+    for (const { resolvedModulePath, moduleSpecifierNodeRange } of [
+      ...fileInfo.singleImports,
+      ...fileInfo.barrelImports,
+      ...fileInfo.sideEffectImports,
+      ...(isInEntryPoint
+        ? []
+        : [...fileInfo.singleReexports, ...fileInfo.barrelReexports]),
+    ]) {
       if (
-        rootFileDetails?.fileType === 'code' &&
-        (rootFileDetails.entryPointSpecifier !== undefined ||
-          rootFileDetails.isExternallyImported)
+        resolvedModulePath !== undefined &&
+        isEntryPointFile(packageInfo.files.get(resolvedModulePath))
       ) {
         report({
           messageId: 'noEntryPointImports',
-          range: importEntry.symbolNodeRange,
-        });
-      }
-    }
-
-    for (const importEntry of [
-      ...fileInfo.barrelImports,
-      ...fileInfo.sideEffectImports,
-    ]) {
-      if (!importEntry.resolvedModulePath) {
-        continue;
-      }
-      const fileDetails = packageInfo.files.get(importEntry.resolvedModulePath);
-      if (fileDetails?.fileType !== 'code') {
-        continue;
-      }
-      if (fileDetails.entryPointSpecifier || fileDetails.isExternallyImported) {
-        report({
-          messageId: 'noEntryPointImports',
-          range: importEntry.moduleSpecifierNodeRange,
+          range: moduleSpecifierNodeRange,
         });
       }
     }

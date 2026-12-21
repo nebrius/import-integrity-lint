@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## Unreleased
+
+- Fixed `no-entry-point-imports` missing imports of an entry point. It reported a named or default import only when the name was defined in an entry point, so `import { x } from './index'` passed when `index.ts` re-exports `x` from another file. It now reports every import and re-export whose module specifier names an entry point or externally imported file, whatever it takes from the file, so projects may see new reports:
+  - New: an import that names an entry point for a name the entry point re-exports from another file, takes from a bare `export *`, re-exports from a package, or doesn't export at all
+  - New: a re-export that names an entry point, such as `export { x } from './index'`, in a file that isn't itself an entry point or externally imported. A re-export from one entry point to another, such as a Next.js page that re-exports another page, isn't reported, and neither is one in the declaration file beside a JavaScript entry point
+  - Gone: an import from an internal file of a name an entry point defines, such as `import { x } from './barrel'` where `barrel.ts` has `export { x } from './index'`. The internal file's re-export is reported instead
+  - Moved: a report on a named or default import is on its module specifier, once for the statement, where it was on each name, so a disable comment for it may have to move
+  - The message is now `Entry point files should not be imported from inside their package`, where it was `Entry point exports should not be imported`
+
 ## 3.1.0 (2026-12-20)
 
 - Added SvelteKit support ([#49](https://github.com/nebrius/import-integrity-lint/issues/49)):

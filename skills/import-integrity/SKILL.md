@@ -6,10 +6,10 @@ description: >
   imported by non-test files", "does not point to a valid first party
   export", "is not listed in package.json", "Imports/reexports cannot form a
   cycle", "Test code should not be imported in production code", "Entry point
-  exports should not be imported", or "Default import alias must not have the
-  same name as a named export". Explains the correct fix for each rule, which
-  obvious fixes are wrong, and when a violation needs a human decision
-  instead of a code change.
+  files should not be imported from inside their package", or "Default import
+  alias must not have the same name as a named export". Explains the correct
+  fix for each rule, which obvious fixes are wrong, and when a violation needs
+  a human decision instead of a code change.
 license: MIT
 ---
 
@@ -190,10 +190,11 @@ you wanted `import { foo }`. Switch to the named import if so, or rename the
 default-import alias. If the colliding name is truly required, this rule's
 docs permit a per-line disable comment.
 
-### `Entry point exports should not be imported` (no-entry-point-imports)
+### `Entry point files should not be imported from inside their package` (no-entry-point-imports)
 
-Code inside the package imports from the package's own entry point. Import the
-symbol from the internal module that defines it instead.
+Code inside the package imports or re-exports from one of the package's entry
+points. Import the symbol from the internal module that defines it instead, or
+for a re-export, re-export it from that module.
 
 ### `Barrel reexports in entry points must be named` (no-unnamed-entry-point-exports)
 

@@ -1,6 +1,6 @@
 ---
 title: import-integrity/no-entry-point-imports
-description: Ensures that exports from entry point files are not imported.
+description: Ensures that entry point files are not imported or re-exported from inside their package.
 outline: deep
 ---
 
