@@ -118,12 +118,41 @@ export type ResolvedSideEffectImport = BaseSideEffectImport & Resolved;
 
 /* Exports */
 
-export type ResolvedExport = BaseExport;
+/**
+ * Whether an export or re-export is in an entry point or externally imported
+ * file, which each takes from its file's details. The base info has these only
+ * for the file, since a declaration beside a JavaScript file takes the
+ * JavaScript file's in this phase.
+ */
+type EntryPointFlags = {
+  /**
+   * Indicates whether or not this export or re-export is an entry point for
+   * the app. For example, if this is a src/index.ts file specified as an export
+   * in package.json, then we consider this an entry point export since we'll
+   * never see the import itself. It follows the file's `entryPointSpecifier`.
+   */
+  isEntryPoint: boolean;
+
+  /**
+   * Indicates whether or not this export or re-export is externally imported.
+   * For example, if we're running a Next.js app and this export is
+   * `getServerSideProps` in a page file, then we consider this an externally
+   * imported export since we'll never see the import itself. It follows the
+   * file's `isExternallyImported`.
+   */
+  isExternallyImported: boolean;
+};
+
+export type ResolvedExport = BaseExport & EntryPointFlags;
 
 /* Reexports */
 
-export type ResolvedSingleReexport = BaseSingleReexport & Resolved;
-export type ResolvedBarrelReexport = BaseBarrelReexport & Resolved;
+export type ResolvedSingleReexport = BaseSingleReexport &
+  Resolved &
+  EntryPointFlags;
+export type ResolvedBarrelReexport = BaseBarrelReexport &
+  Resolved &
+  EntryPointFlags;
 
 /* File Details */
 

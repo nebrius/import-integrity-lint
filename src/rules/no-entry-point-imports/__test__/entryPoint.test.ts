@@ -184,6 +184,13 @@ ruleTester.run('no-entry-point-imports', noEntryPointImports, {
       errors: [{ messageId: 'noEntryPointImports' }],
       settings: API_ENTRY_POINT_SETTINGS,
     },
+    // `./api.d` names the declaration itself, which is part of the entry point
+    {
+      code: `import type { Options } from './api.d';\n\nconst options: Options = { x: 1 };\nconsole.log(options);\n`,
+      filename: FILE_B,
+      errors: [{ messageId: 'noEntryPointImports' }],
+      settings: API_ENTRY_POINT_SETTINGS,
+    },
     // Reported at the module specifier
     {
       code: FILE_B_CONTENTS,

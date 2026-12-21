@@ -1182,6 +1182,203 @@ describe('COMPLEMENT: a JavaScript module with a sibling declaration', () => {
   });
 });
 
+describe('A declaration beside a JavaScript entry point', () => {
+  const DECLARATION = [
+    'export declare const a: number;',
+    "export { b } from './b.js';",
+    "export * from './c.js';",
+  ].join('\n');
+
+  // Each file's entry point flags as resolved, and those of its exports and
+  // re-exports, given each file's contents, and the files the settings make
+  // an entry point or externally imported by their own paths. Phase 1 reads
+  // only a file's own path, and phase 2 pairs a declaration with its
+  // JavaScript file.
+  function resolveEntryPoints(
+    files: Record<string, string>,
+    {
+      entryPoints = {},
+      externallyImported = [],
+    }: {
+      entryPoints?: Record<string, string>;
+      externallyImported?: string[];
+    }
+  ) {
+    const baseInfo = makeBaseInfo();
+    for (const [file, fileContents] of Object.entries(files)) {
+      setFileDetails(
+        {
+          filePath: join(LAYOUT_DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () =>
+            Object.hasOwn(entryPoints, file) ? entryPoints[file] : undefined,
+          isExternallyImportedCheck: () => externallyImported.includes(file),
+        },
+        baseInfo
+      );
+    }
+    const resolvedInfo = computeResolvedInfo(baseInfo);
+    return (file: string) => {
+      const fileDetails = resolvedInfo.files.get(join(LAYOUT_DIR, file));
+      if (fileDetails?.fileType !== 'code') {
+        throw new Error(`${file} should be a code file`);
+      }
+      return {
+        entryPointSpecifier: fileDetails.entryPointSpecifier,
+        isExternallyImported: fileDetails.isExternallyImported,
+        entries: [
+          ...fileDetails.exports,
+          ...fileDetails.singleReexports,
+          ...fileDetails.barrelReexports,
+        ].map(({ isEntryPoint, isExternallyImported }) => ({
+          isEntryPoint,
+          isExternallyImported,
+        })),
+      };
+    };
+  }
+
+  function flags(
+    entryPointSpecifier: string | undefined,
+    isExternallyImported: boolean,
+    entryCount: number
+  ) {
+    return {
+      entryPointSpecifier,
+      isExternallyImported,
+      entries: Array.from({ length: entryCount }, () => ({
+        isEntryPoint: entryPointSpecifier !== undefined,
+        isExternallyImported,
+      })),
+    };
+  }
+
+  it.each([
+    ['x.js', 'x.d.ts'],
+    ['x.jsx', 'x.d.ts'],
+    ['x.mjs', 'x.d.mts'],
+    ['x.cjs', 'x.d.cts'],
+  ])('%s gives %s its entry point', (implementation, declaration) => {
+    const resolved = resolveEntryPoints(
+      { [implementation]: 'export const a = 1;', [declaration]: DECLARATION },
+      { entryPoints: { [implementation]: 'test' } }
+    );
+    expect(resolved(declaration)).toEqual(flags('test', false, 3));
+    expect(resolved(implementation)).toEqual(flags('test', false, 1));
+  });
+
+  it('gives it its externally imported flag', () => {
+    const resolved = resolveEntryPoints(
+      { 'x.js': 'export const a = 1;', 'x.d.ts': DECLARATION },
+      { externallyImported: ['x.js'] }
+    );
+    expect(resolved('x.d.ts')).toEqual(flags(undefined, true, 3));
+  });
+
+  it("keeps the declaration's own entry point", () => {
+    const resolved = resolveEntryPoints(
+      { 'x.js': 'export const a = 1;', 'x.d.ts': DECLARATION },
+      { entryPoints: { 'x.js': 'test', 'x.d.ts': 'test/types' } }
+    );
+    expect(resolved('x.d.ts')).toEqual(flags('test/types', false, 3));
+  });
+
+  it.each([
+    ['stands alone', { 'x.d.ts': DECLARATION }],
+    [
+      'sits beside a JavaScript file the parser rejects',
+      { 'x.js': 'export const = ;', 'x.d.ts': DECLARATION },
+    ],
+    [
+      'sits beside a TypeScript file, which is no pair',
+      { 'x.ts': 'export const a = 1;', 'x.d.ts': DECLARATION },
+    ],
+  ])('gives nothing to a declaration that %s', (_case, files) => {
+    const resolved = resolveEntryPoints(files, {
+      entryPoints: { 'x.js': 'test', 'x.ts': 'test' },
+      externallyImported: ['x.js', 'x.ts'],
+    });
+    expect(resolved('x.d.ts')).toEqual(flags(undefined, false, 3));
+  });
+
+  // A package whose entry point `test` is x.js, read and edited a file at a
+  // time, as the editor path reads them
+  function makeEditablePackage() {
+    const baseInfo = makeBaseInfo();
+    const write = (file: string, fileContents: string) => {
+      setFileDetails(
+        {
+          filePath: join(LAYOUT_DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => (file === 'x.js' ? 'test' : undefined),
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    };
+    let resolvedInfo: ReturnType<typeof computeResolvedInfo>;
+    return {
+      write,
+      resolve: () => {
+        resolvedInfo = computeResolvedInfo(baseInfo);
+      },
+      edit: (file: string, fileContents: string) => {
+        write(file, fileContents);
+        updateResolvedInfoForFile(
+          join(LAYOUT_DIR, file),
+          baseInfo,
+          resolvedInfo
+        );
+      },
+      get: (file: string) => {
+        const fileDetails = resolvedInfo.files.get(join(LAYOUT_DIR, file));
+        if (fileDetails?.fileType !== 'code') {
+          throw new Error(`${file} should be a code file`);
+        }
+        return fileDetails;
+      },
+    };
+  }
+
+  it('keeps the pairing when the declaration alone is resolved again', () => {
+    const { write, resolve, edit, get } = makeEditablePackage();
+    write('x.js', 'export const a = 1;');
+    write('x.d.ts', DECLARATION);
+    resolve();
+
+    edit('x.d.ts', `${DECLARATION}\nexport declare const d: number;`);
+    const fileDetails = get('x.d.ts');
+    expect(fileDetails.entryPointSpecifier).toBe('test');
+    expect(fileDetails.exports.map(({ isEntryPoint }) => isEntryPoint)).toEqual(
+      [true, true]
+    );
+  });
+
+  // Both files carry the specifier once resolved, and the declaration is read
+  // last, so an index of entry points built from anything but the base info
+  // would give the declaration. An edit resolves the importing file alone,
+  // through the index the full resolve built
+  it("resolves the package's own name to the JavaScript file after an edit of the importing file", () => {
+    const { write, resolve, edit, get } = makeEditablePackage();
+    write('x.js', 'export const a = 1;');
+    write('x.d.ts', DECLARATION);
+    write('consumer.ts', `import { a } from 'test';`);
+    resolve();
+    const expected = {
+      resolvedModuleType: 'firstPartyCode',
+      resolvedModulePath: join(LAYOUT_DIR, 'x.js'),
+      resolvedDeclarationPath: join(LAYOUT_DIR, 'x.d.ts'),
+    };
+    expect(get('consumer.ts').singleImports[0]).toMatchObject(expected);
+
+    edit('consumer.ts', `import { a as b } from 'test';`);
+    expect(get('consumer.ts').singleImports[0]).toMatchObject({
+      importAlias: 'b',
+      ...expected,
+    });
+  });
+});
+
 describe('A code file the parser rejects', () => {
   // The first import of the consumer, after each file is read from its contents
   function resolveImport(files: Record<string, string>, statement: string) {

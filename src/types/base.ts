@@ -238,22 +238,6 @@ export type BaseExport = BaseESMStatement &
     exportName: string; // Default exports are represented by the string "default"
 
     /**
-     * Indicates whether or not this rexport is an entry point for the app. For
-     * example, if this is a src/index.ts file specified as an export in
-     * package.json, the we consider this an an entry point export since we'll
-     * never see the import itself
-     */
-    isEntryPoint: boolean;
-
-    /**
-     * Indicates whether or not this reexport is externally imported. For example,
-     * if we're running a Next.js app and this export is `getServerSideProps` in a
-     * page file, the we consider this an externally imported export since we'll
-     * never see the import itself
-     */
-    isExternallyImported: boolean;
-
-    /**
      * If true, then this is a TypeScript type export, e.g.
      *
      * ```
@@ -341,22 +325,6 @@ export type BaseSingleReexport = BaseESMStatement &
      * ```
      */
     isTypeReexport: boolean;
-
-    /**
-     * Indicates whether or not this rexport is an entry point for the app. For
-     * example, if this is a src/index.ts file specified as an export in
-     * package.json, the we consider this an an entry point export since we'll
-     * never see the import itself
-     */
-    isEntryPoint: boolean;
-
-    /**
-     * Indicates whether or not this reexport is externally imported. For example,
-     * if we're running a Next.js app and this export is `getServerSideProps` in a
-     * page file, the we consider this an externally imported export since we'll
-     * never see the import itself
-     */
-    isExternallyImported: boolean;
   };
 
 export type BaseBarrelReexport = BaseESMStatement &
@@ -388,22 +356,6 @@ export type BaseBarrelReexport = BaseESMStatement &
      * ```
      */
     isTypeReexport: boolean;
-
-    /**
-     * Indicates whether or not this rexport is an entry point for the app. For
-     * example, if this is a src/index.ts file specified as an export in
-     * package.json, the we consider this an an entry point export since we'll
-     * never see the import itself
-     */
-    isEntryPoint: boolean;
-
-    /**
-     * Indicates whether or not this reexport is externally imported. For example,
-     * if we're running a Next.js app and this export is `getServerSideProps` in a
-     * page file, the we consider this an externally imported export since we'll
-     * never see the import itself
-     */
-    isExternallyImported: boolean;
   } & (
     | (BaseSymbolNodeRange & {
         /**
@@ -459,11 +411,20 @@ export type BaseCodeFileDetails = {
    * For example, if this file is `src/foo.ts`, the package name is
    * `my-package`, and package.json "exports" is `{ "./foo": "./dist/foo.js" }`,
    * then `entryPointSpecifier` will be `my-package/foo`.
+   *
+   * In the base info this goes by the file's own path. From the resolved info
+   * on, a declaration beside a JavaScript file is one module with it, so it
+   * carries the JavaScript file's specifier when it has none of its own:
+   * `src/foo.d.ts` beside `src/foo.js` is `my-package/foo` too. The package's
+   * own name still resolves to the JavaScript file.
    */
   entryPointSpecifier: string | undefined;
 
   /**
-   * Indicates whether or not any of this file's exports are externally imported
+   * Indicates whether or not any of this file's exports are externally
+   * imported. As with `entryPointSpecifier`, from the resolved info on, a
+   * declaration beside a JavaScript file is externally imported when either
+   * file is.
    */
   isExternallyImported: boolean;
 

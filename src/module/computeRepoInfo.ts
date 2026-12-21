@@ -4,6 +4,7 @@ import type {
 } from '../types/analyzed.js';
 import { exitWithInternalError } from '../util/error.js';
 import { getRuntimeView } from './computeAnalyzedInfo.js';
+import { resolveFirstPartyFile } from './computeResolvedInfo.js';
 
 /**
  * Computes cross-package import info.
@@ -11,28 +12,40 @@ import { getRuntimeView } from './computeAnalyzedInfo.js';
 export function computeRepoInfo(
   analyzedPackageInfos: Map<string, AnalyzedPackageInfo>
 ) {
-  // Each entry point file by the specifier other packages import it with,
-  // from the index that phase 2 resolves a package's own name through, so an
-  // import of a specifier from another package reaches the same file as one
-  // from the package itself. Its path goes with it, since that is how
+  // The files of each entry point module by the specifier other packages
+  // import it with. Each comes from the index that phase 2 resolves a
+  // package's own name through, and is resolved the same way, so an import of
+  // a specifier from another package reaches the same files as one from the
+  // package itself: the entry point file, and the declaration beside it when
+  // there is one. An import marks the entries of both, as an import from
+  // inside the package does. Each file's path goes with it, since that is how
   // `getRuntimeView` tells a declaration file.
   const packageImportMap = new Map<
     string,
-    { entryPointPath: string; entryPointDetails: AnalyzedCodeFileDetails }
+    { filePath: string; fileDetails: AnalyzedCodeFileDetails }[]
   >();
   for (const [, analyzedPackageInfo] of analyzedPackageInfos) {
     for (const [
       specifier,
       entryPointPath,
     ] of analyzedPackageInfo.entryPointPathBySpecifier) {
-      const entryPointDetails = analyzedPackageInfo.files.get(entryPointPath);
-      /* istanbul ignore if */
-      if (entryPointDetails?.fileType !== 'code') {
-        exitWithInternalError(
-          `Entry point ${entryPointPath} is not a code file in the package info`
-        );
-      }
-      packageImportMap.set(specifier, { entryPointPath, entryPointDetails });
+      const { resolvedDeclarationPath } = resolveFirstPartyFile(
+        analyzedPackageInfo,
+        entryPointPath
+      );
+      const moduleFiles = [entryPointPath, resolvedDeclarationPath]
+        .filter((filePath) => filePath !== undefined)
+        .map((filePath) => {
+          const fileDetails = analyzedPackageInfo.files.get(filePath);
+          /* istanbul ignore if */
+          if (fileDetails?.fileType !== 'code') {
+            exitWithInternalError(
+              `Entry point ${filePath} is not a code file in the package info`
+            );
+          }
+          return { filePath, fileDetails };
+        });
+      packageImportMap.set(specifier, moduleFiles);
     }
   }
 
@@ -84,54 +97,49 @@ export function computeRepoInfo(
 
         // Check if this is a known package in the monorepo or not. If it's not
         // then that means it's a true third party module from npm
-        const entryPoint = packageImportMap.get(importEntry.moduleSpecifier);
-        if (!entryPoint) {
+        const moduleFiles = packageImportMap.get(importEntry.moduleSpecifier);
+        if (!moduleFiles) {
           continue;
         }
-        switch (importEntry.type) {
-          // For single imports, we need to find the specific export so we can
-          // mark it as externally imported
-          case 'singleImport': {
-            for (const exportEntry of getEntriesSupplying(
-              entryPoint.entryPointDetails,
-              importEntry.importName
-            )) {
-              exportEntry.externallyImportedBy.push({
-                packageRootDir: analyzedPackageInfo.packageRootDir,
-                filePath: importingPath,
-                importEntry,
-              });
-            }
-            break;
-          }
-          // For barrel imports and dynamic imports, we mark all exports as
-          // externally imported. An `import()` gives the module's namespace
-          // object, which holds its values and none of its types, so it marks
-          // the entry point's runtime view.
-          case 'dynamicImport':
-          case 'barrelImport': {
-            const { exports, singleReexports, barrelReexports } =
-              importEntry.type === 'dynamicImport'
-                ? getRuntimeView(
-                    entryPoint.entryPointPath,
-                    entryPoint.entryPointDetails
-                  )
-                : entryPoint.entryPointDetails;
-            for (const exportEntry of [
-              ...exports,
-              ...singleReexports,
-              ...barrelReexports,
-            ]) {
-              if (!exportEntry.exportName) {
-                continue;
+        const importedBy = {
+          packageRootDir: analyzedPackageInfo.packageRootDir,
+          filePath: importingPath,
+          importEntry,
+        };
+        for (const { filePath, fileDetails } of moduleFiles) {
+          switch (importEntry.type) {
+            // For single imports, we need to find the specific export so we
+            // can mark it as externally imported
+            case 'singleImport': {
+              for (const exportEntry of getEntriesSupplying(
+                fileDetails,
+                importEntry.importName
+              )) {
+                exportEntry.externallyImportedBy.push(importedBy);
               }
-              exportEntry.externallyImportedBy.push({
-                packageRootDir: analyzedPackageInfo.packageRootDir,
-                filePath: importingPath,
-                importEntry,
-              });
+              break;
             }
-            break;
+            // For barrel imports and dynamic imports, we mark all exports as
+            // externally imported. An `import()` gives the module's namespace
+            // object, which holds its values and none of its types, so it
+            // marks the file's runtime view.
+            case 'dynamicImport':
+            case 'barrelImport': {
+              const { exports, singleReexports, barrelReexports } =
+                importEntry.type === 'dynamicImport'
+                  ? getRuntimeView(filePath, fileDetails)
+                  : fileDetails;
+              for (const exportEntry of [
+                ...exports,
+                ...singleReexports,
+                ...barrelReexports,
+              ]) {
+                if (exportEntry.exportName) {
+                  exportEntry.externallyImportedBy.push(importedBy);
+                }
+              }
+              break;
+            }
           }
         }
       }

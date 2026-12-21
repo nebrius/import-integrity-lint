@@ -12,6 +12,8 @@ This is the cross-package counterpart to [`no-unused-exports`](../no-unused-expo
 
 The rule only applies to files matched by `entryPointFiles`. Files matched by `externallyImportedFiles` are deliberately not checked, because those represent files imported by a framework runtime (e.g. Next.js `page.tsx`) where Import Integrity cannot see the consumer. `entryPointFiles`, by contrast, represent a package's public API intended for use by other packages in the monorepo, which Import Integrity *can* analyze.
 
+A declaration file beside a JavaScript entry point, such as `index.d.ts` beside `index.js`, is part of that entry point, so its exports are checked too. An import from another package reaches the name in both files, and a name that no other package imports is reported in each file that exports it.
+
 This rule is only meaningful in a monorepo. See [Monorepos](../../guide/monorepos) for more info.
 
 ## Examples
@@ -72,7 +74,7 @@ console.log(one.a1);
 
 In this example, `a2` is not actually used, but the rule can't determine that.
 
-An `import('one')` is the exception for types, since the namespace object it gives holds a module's values and none of its types. It doesn't count a type exported where it is declared (`export interface Foo {}`) or with `type` (`export type { Foo }`). See [Types and `import()`](#types-and-import) for the cases this gets wrong.
+An `import('one')` is the exception for types, since the namespace object it gives holds a module's values and none of its types. It doesn't count a type exported where it is declared (`export interface Foo {}`) or with `type` (`export type { Foo }`). See [Types and `import()`](#types-and-import) for the cases this gets wrong. The declaration file beside a JavaScript entry point is the exception to that: an `import()` counts every export in it, types included, since a declaration's values can't be told from its types.
 
 ### Types and `import()`
 

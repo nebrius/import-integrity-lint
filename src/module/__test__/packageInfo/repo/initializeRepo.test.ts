@@ -703,6 +703,107 @@ describe('What another package reaches in an entry point', () => {
     });
   });
 
+  describe('with a declaration beside a JavaScript entry point', () => {
+    const JS = `export function run() {}\nexport const unused = 1;`;
+    const DECLARATION = [
+      'export declare function run(): void;',
+      'export declare const unused: number;',
+      'export interface Options {}',
+      'export interface Unused {}',
+    ].join('\n');
+
+    // How many statements of the app reach each export of index.js and of the
+    // declaration beside it, by file and by the text of its statement. Each
+    // file is fetched by its path, since both carry the entry point's
+    // specifier.
+    function analyzeRepoWithDeclaration(app: string) {
+      const lib = analyzePackage(
+        LIB_DIR,
+        'lib',
+        { 'index.js': JS, 'index.d.ts': DECLARATION },
+        'index.js'
+      );
+      computeRepoInfo(
+        new Map([
+          [LIB_DIR, lib],
+          [APP_DIR, analyzePackage(APP_DIR, 'app', { 'app.ts': app })],
+        ])
+      );
+      return Object.fromEntries(
+        Object.entries({ 'index.js': JS, 'index.d.ts': DECLARATION }).map(
+          ([file, source]) => {
+            const fileDetails = lib.files.get(join(LIB_DIR, file));
+            if (fileDetails?.fileType !== 'code') {
+              throw new Error(`${file} should be a code file`);
+            }
+            return [
+              file,
+              Object.fromEntries(
+                fileDetails.exports.map((entry) => [
+                  source.slice(...entry.statementNodeRange),
+                  entry.externallyImportedBy.length,
+                ])
+              ),
+            ];
+          }
+        )
+      );
+    }
+
+    it('reaches the name in both files through an import by name', () => {
+      expect(
+        analyzeRepoWithDeclaration(
+          `import { run } from 'lib';\nimport type { Options } from 'lib';\nrun();`
+        )
+      ).toEqual({
+        'index.js': {
+          'export function run() {}': 1,
+          'export const unused = 1;': 0,
+        },
+        'index.d.ts': {
+          'export declare function run(): void;': 1,
+          'export declare const unused: number;': 0,
+          'export interface Options {}': 1,
+          'export interface Unused {}': 0,
+        },
+      });
+    });
+
+    it('reaches every export of both files through a namespace import', () => {
+      expect(
+        analyzeRepoWithDeclaration(
+          `import * as lib from 'lib';\nconsole.log(lib);`
+        )
+      ).toEqual({
+        'index.js': {
+          'export function run() {}': 1,
+          'export const unused = 1;': 1,
+        },
+        'index.d.ts': {
+          'export declare function run(): void;': 1,
+          'export declare const unused: number;': 1,
+          'export interface Options {}': 1,
+          'export interface Unused {}': 1,
+        },
+      });
+    });
+
+    it('reaches the values of the JavaScript file and the whole declaration through `import()`', () => {
+      expect(analyzeRepoWithDeclaration(`void import('lib');`)).toEqual({
+        'index.js': {
+          'export function run() {}': 1,
+          'export const unused = 1;': 1,
+        },
+        'index.d.ts': {
+          'export declare function run(): void;': 1,
+          'export declare const unused: number;': 1,
+          'export interface Options {}': 1,
+          'export interface Unused {}': 1,
+        },
+      });
+    });
+  });
+
   it('reaches both exports of a name with a value and a type through an import by name', () => {
     expect(
       analyzeRepo(

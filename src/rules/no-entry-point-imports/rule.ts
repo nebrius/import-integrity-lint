@@ -2,7 +2,6 @@ import type {
   AnalyzedCodeFileDetails,
   AnalyzedOtherFileDetails,
 } from '../../types/analyzed.js';
-import { getImplementationPathsFor } from '../../util/code.js';
 import { createReporter, createRule, getESMInfo } from '../util.js';
 
 // Whether a file is one the package's users or a framework import: an entry
@@ -56,17 +55,13 @@ export const noEntryPointImports = createRule({
     // point's own re-exports: one entry point that re-exports another, such as
     // a Next.js page that re-exports another page, hides nothing, since an
     // import of either from inside the package is reported where it is
-    // written. A declaration beside a JavaScript file is one module with it,
-    // so it is part of an entry point when the JavaScript file is one.
-    const isInEntryPoint = [
-      context.filename,
-      ...getImplementationPathsFor(context.filename),
-    ].some((filePath) => isEntryPointFile(packageInfo.files.get(filePath)));
+    // written. A declaration beside a JavaScript entry point carries the entry
+    // point's flags, as the two are one module.
     for (const { resolvedModulePath, moduleSpecifierNodeRange } of [
       ...fileInfo.singleImports,
       ...fileInfo.barrelImports,
       ...fileInfo.sideEffectImports,
-      ...(isInEntryPoint
+      ...(isEntryPointFile(fileInfo)
         ? []
         : [...fileInfo.singleReexports, ...fileInfo.barrelReexports]),
     ]) {

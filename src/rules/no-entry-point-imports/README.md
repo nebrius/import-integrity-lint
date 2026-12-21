@@ -6,7 +6,7 @@ Ensures that entry point files are not imported or re-exported from inside their
 
 ## Rule Details
 
-Files matched by [`entryPointFiles`](../../configuration/package-level-options#entrypointfiles) or [`externallyImportedFiles`](../../configuration/package-level-options#externallyimportedfiles) are treated as package entry points. Because these files typically sit at the top of the dependency graph and often import large parts of the package, code inside the package should not import them. Doing so makes imports harder to reason about, often leads to circular dependencies (see [`no-cycle`](../no-cycle)), and contributes to bundle bloat.
+Files matched by [`entryPointFiles`](../../configuration/package-level-options#entrypointfiles) or [`externallyImportedFiles`](../../configuration/package-level-options#externallyimportedfiles) are treated as package entry points, as is the declaration file beside a matching JavaScript file. Because these files typically sit at the top of the dependency graph and often import large parts of the package, code inside the package should not import them. Doing so makes imports harder to reason about, often leads to circular dependencies (see [`no-cycle`](../no-cycle)), and contributes to bundle bloat.
 
 A statement is reported when the file it names is an entry point, whatever it takes from the file. So an import of a name that an entry point only re-exports from another file is reported too. Import the name from the file that defines it instead.
 
@@ -64,11 +64,15 @@ import { internalValue } from './c';
 
 A re-export that names an entry point is reported like an import. So an import from an internal file that re-exports a name from an entry point isn't reported, since it names the internal file, and that file's re-export is reported instead.
 
-A re-export in a file that is itself an entry point, or externally imported, isn't reported. An example is a Next.js page that re-exports another page, as [Next.js's docs](https://nextjs.org/docs/messages/export-all-in-page) show. A re-export in the declaration file beside a JavaScript entry point isn't reported either, since the two are one module. Such a re-export hides nothing, since an import of either file from inside the package is reported where it is written. An import of one entry point by another is reported.
+A re-export in a file that is itself an entry point, or externally imported, isn't reported. An example is a Next.js page that re-exports another page, as [Next.js's docs](https://nextjs.org/docs/messages/export-all-in-page) show. Such a re-export hides nothing, since an import of either file from inside the package is reported where it is written. An import of one entry point by another is reported.
 
 ### Type-only imports and re-exports
 
 `import type` and `export type ... from` statements are reported too, though TypeScript erases them. They still name the entry point, and a type can be imported from the file that defines it, as a value can.
+
+### The declaration beside a JavaScript entry point
+
+A declaration file beside a JavaScript entry point, such as `api.d.ts` beside `api.js`, is part of the entry point, since the two are one module. A specifier such as `./api`, `./api.js` or `./api.d.ts` names the JavaScript file, and `./api.d` names the declaration itself. Each is reported.
 
 ### Who imports
 

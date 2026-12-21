@@ -116,18 +116,20 @@ type ComputeFileDetailsOptions = {
  *
  * - `fileType`: the path has its first entry, or a new type. Any file's imports
  *   of it can resolve differently, so every file is resolved again.
- * - `entryPointSpecifier`: the file became an entry point, stopped being one,
- *   or has a new specifier, as when the entry points in the settings change
- *   while the editor runs. An import of the package's own name, in any file or
- *   package, can reach a different file, so every file is resolved again,
- *   which also builds the index of entry points again.
+ * - `entryPoint`: the file became an entry point or externally imported,
+ *   stopped being one, or has a new specifier, as when the settings change
+ *   while the editor runs. Every file is resolved again, which also builds the
+ *   index of entry points again. An import of the package's own name, in any
+ *   file or package, can reach a different file, and a declaration beside a
+ *   JavaScript file takes that file's flags, so resolving the file alone would
+ *   leave its declaration behind.
  * - `statements`: an import or export was added, removed or changed, so this
  *   file's imports are resolved again.
  * - `ranges`: the same statements, which may sit at new positions.
  * - `nothing`: nothing to act on, and the new entry isn't stored.
  */
 type FileChange =
-  'fileType' | 'entryPointSpecifier' | 'statements' | 'ranges' | 'nothing';
+  'fileType' | 'entryPoint' | 'statements' | 'ranges' | 'nothing';
 
 export function getFileChange(
   previous: BaseFileDetails | undefined,
@@ -145,8 +147,11 @@ export function getFileChange(
   if (previous.fileType !== 'code' || updated.fileType !== 'code') {
     return 'nothing';
   }
-  if (previous.entryPointSpecifier !== updated.entryPointSpecifier) {
-    return 'entryPointSpecifier';
+  if (
+    previous.entryPointSpecifier !== updated.entryPointSpecifier ||
+    previous.isExternallyImported !== updated.isExternallyImported
+  ) {
+    return 'entryPoint';
   }
   if (haveStatementsChanged(previous, updated)) {
     return 'statements';
@@ -346,9 +351,6 @@ export function computeFileDetails({
     entryPointSpecifier: getEntryPointSpecifier(filePath),
     isExternallyImported: isExternallyImportedCheck(filePath),
   };
-
-  const isEntryPoint = fileDetails.entryPointSpecifier !== undefined;
-  const isExternallyImported = fileDetails.isExternallyImported;
 
   // The names range of an entry that always writes a name, which is every entry
   // but an `export *` with no name
@@ -615,8 +617,6 @@ export function computeFileDetails({
                 }
               : { exportName: undefined }),
             isTypeReexport: entry.isType,
-            isEntryPoint,
-            isExternallyImported,
             statementNodeRange,
             moduleSpecifierNodeRange,
           });
@@ -637,8 +637,6 @@ export function computeFileDetails({
             importName,
             exportName,
             isTypeReexport: entry.isType,
-            isEntryPoint,
-            isExternallyImported,
             statementNodeRange,
             moduleSpecifierNodeRange,
             symbolNodeRange: getSymbolNodeRange(namesRange, statementNodeRange),
@@ -673,8 +671,6 @@ export function computeFileDetails({
         fileDetails.exports.push({
           type: 'export',
           exportName,
-          isEntryPoint,
-          isExternallyImported,
           isTypeExport: entry.isType,
           statementNodeRange,
           symbolNodeRange: getSymbolNodeRange(namesRange, statementNodeRange),

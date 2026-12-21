@@ -8,6 +8,10 @@
   - Gone: an import from an internal file of a name an entry point defines, such as `import { x } from './barrel'` where `barrel.ts` has `export { x } from './index'`. The internal file's re-export is reported instead
   - Moved: a report on a named or default import is on its module specifier, once for the statement, where it was on each name, so a disable comment for it may have to move
   - The message is now `Entry point files should not be imported from inside their package`, where it was `Entry point exports should not be imported`
+- Fixed a declaration file beside a JavaScript entry point, such as `index.d.ts` beside `index.js`, not counting as part of the entry point. The two are one module, so the declaration now is, and so is one beside a JavaScript file that is externally imported. What changes in reports, all from such a declaration:
+  - Gone: `no-unused-exports` reporting a type that only the declaration re-exports, such as `export type { Square } from './kinds.js'`
+  - New: a bare `export *` (`no-unnamed-entry-point-exports`), a re-export of a name the target doesn't export (`no-unresolved-imports`), a declaration with no exports (`no-empty-entry-points`), an import that names the declaration itself, such as `./index.d` (`no-entry-point-imports`), and an export that no other package imports (`no-unused-package-exports`). An import from another package reaches the name in both files, so a name that no other package imports is reported in each
+  - For custom rules, the data `getESMInfo` returns for such a declaration has its JavaScript file's `entryPointSpecifier` and `isExternallyImported`, and so do `isEntryPoint` and `isExternallyImported` on its exports and re-exports. Their `externallyImportedBy` holds the other packages' imports
 
 ## 3.1.0 (2026-12-20)
 

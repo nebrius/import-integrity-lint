@@ -2,8 +2,9 @@ import { dirname, resolve, sep } from 'node:path';
 
 import type {
   BaseCodeFileDetails,
-  BaseFileDetails,
+  BaseOtherFileDetails,
   BasePackageInfo,
+  BaseUnparseableFileDetails,
 } from '../types/base.js';
 import type {
   Resolved,
@@ -15,6 +16,7 @@ import { getAliasTarget, getSubpathImport } from '../util/alias.js';
 import {
   findModuleFile,
   getDeclarationPathFor,
+  getImplementationPathsFor,
   hasSpecifierPrefix,
   isNodeBuiltinSpecifier,
   isRelativeSpecifier,
@@ -48,13 +50,15 @@ export function computeResolvedInfo(
 
 // Each entry point file by its specifier, which a package's own name resolves
 // through. A file's specifier comes from its path and the package's settings
-// when the file is read, and only parsed code has one. The index changes only
-// when a file is added, deleted, parses for the first time, or is read with
-// another specifier, and each of those computes the resolved info again, so
-// the index always agrees with the files. Entry points changed in the
-// settings while the editor runs reach a file, and the index with it, when the
-// file is next read or ESLint is reloaded. When two files have one specifier,
-// the last wins.
+// when the file is read, and only parsed code has one. The index reads the
+// base info, where only the file the settings name has the specifier, because
+// from the resolved info on a declaration beside a JavaScript entry point
+// carries the same one. The index changes only when a file is added, deleted,
+// parses for the first time, or is read with another specifier, and each of
+// those computes the resolved info again, so the index always agrees with the
+// files. Entry points changed in the settings while the editor runs reach a
+// file, and the index with it, when the file is next read or ESLint is
+// reloaded. When two files have one specifier, the last wins.
 function getEntryPointPathBySpecifier(basePackageInfo: BasePackageInfo) {
   const entryPointPathBySpecifier = new Map<string, string>();
   for (const [filePath, fileDetails] of basePackageInfo.files) {
@@ -99,15 +103,50 @@ export function updateResolvedInfoForFile(
 }
 
 /**
+ * Whether a code file is part of an entry point, or of an externally imported
+ * file. A file's own path decides, as in the base info, except that a
+ * declaration beside a JavaScript file is one module with it, as
+ * `resolveFirstPartyFile` pairs them, so the declaration takes the JavaScript
+ * file's entry point when it has none of its own, and is externally imported
+ * when either file is. A declaration with no JavaScript file beside it keeps
+ * its own answer.
+ */
+function getModuleEntryPoint(
+  resolutionInputs: ResolutionInputs,
+  filePath: string,
+  { entryPointSpecifier, isExternallyImported }: BaseCodeFileDetails
+) {
+  for (const implementationPath of getImplementationPathsFor(filePath)) {
+    const implementation = resolutionInputs.files.get(implementationPath);
+    if (implementation?.fileType === 'code') {
+      entryPointSpecifier ??= implementation.entryPointSpecifier;
+      isExternallyImported ||= implementation.isExternallyImported;
+    }
+  }
+  return { entryPointSpecifier, isExternallyImported };
+}
+
+/**
  * A code file's resolved details. Every base entry gets a resolved
  * counterpart at the same index: the range-only cache update in module.ts
- * patches resolved and analyzed entries by index from the base entries.
+ * patches resolved and analyzed entries by index from the base entries. Each
+ * export and re-export gets its entry point flags here, from the file's, which
+ * for a declaration can be its module's (see `getModuleEntryPoint`).
  */
 function resolveFile(
   resolutionInputs: ResolutionInputs,
   filePath: string,
   baseFileDetails: BaseCodeFileDetails
 ): ResolvedCodeFileDetails {
+  const { entryPointSpecifier, isExternallyImported } = getModuleEntryPoint(
+    resolutionInputs,
+    filePath,
+    baseFileDetails
+  );
+  const entryPointFlags = {
+    isEntryPoint: entryPointSpecifier !== undefined,
+    isExternallyImported,
+  };
   const resolveStatement = <
     Statement extends { moduleSpecifier: string | undefined },
   >(
@@ -122,18 +161,25 @@ function resolveFile(
   });
   return {
     fileType: 'code',
-    entryPointSpecifier: baseFileDetails.entryPointSpecifier,
-    isExternallyImported: baseFileDetails.isExternallyImported,
+    entryPointSpecifier,
+    isExternallyImported,
     lastUpdatedAt: baseFileDetails.lastUpdatedAt,
     exports: baseFileDetails.exports.map((exportDetails) => ({
       ...exportDetails,
+      ...entryPointFlags,
     })),
     singleImports: baseFileDetails.singleImports.map(resolveStatement),
     barrelImports: baseFileDetails.barrelImports.map(resolveStatement),
     dynamicImports: baseFileDetails.dynamicImports.map(resolveStatement),
     sideEffectImports: baseFileDetails.sideEffectImports.map(resolveStatement),
-    singleReexports: baseFileDetails.singleReexports.map(resolveStatement),
-    barrelReexports: baseFileDetails.barrelReexports.map(resolveStatement),
+    singleReexports: baseFileDetails.singleReexports.map((statement) => ({
+      ...resolveStatement(statement),
+      ...entryPointFlags,
+    })),
+    barrelReexports: baseFileDetails.barrelReexports.map((statement) => ({
+      ...resolveStatement(statement),
+      ...entryPointFlags,
+    })),
   };
 }
 
@@ -152,8 +198,20 @@ type ResolutionInputs = Aliases &
     | 'subpathImports'
   > &
   Pick<ResolvedPackageInfo, 'entryPointPathBySpecifier'> & {
-    files: Pick<Map<string, Pick<BaseFileDetails, 'fileType'>>, 'has' | 'get'>;
+    files: Pick<Map<string, ResolutionFileDetails>, 'has' | 'get'>;
   };
+
+/**
+ * What resolution reads of a file: its type, and for a code file, the entry
+ * point flags a declaration beside it takes
+ */
+type ResolutionFileDetails =
+  | Pick<BaseOtherFileDetails, 'fileType'>
+  | Pick<BaseUnparseableFileDetails, 'fileType'>
+  | Pick<
+      BaseCodeFileDetails,
+      'fileType' | 'entryPointSpecifier' | 'isExternallyImported'
+    >;
 
 /**
  * What an alias makes of a specifier it claims
@@ -380,9 +438,11 @@ export function resolveModuleSpecifier(
 }
 
 /**
- * The resolution of a statement that reaches a file we analyze.
+ * The resolution of a statement that reaches a file we analyze. The
+ * cross-package pass resolves each entry point through this too, so another
+ * package's import reaches the same files as one from inside the package.
  */
-function resolveFirstPartyFile(
+export function resolveFirstPartyFile(
   packageInfo: ResolutionInputs,
   resolvedModulePath: string
 ): Resolved {

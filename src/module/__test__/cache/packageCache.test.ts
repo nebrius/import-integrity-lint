@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 
+import ignore from 'ignore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { StrippedAnalyzedFileDetails } from '../../../__test__/util.js';
@@ -688,6 +689,46 @@ describe('A file first seen in the editor re-resolves existing imports', () => {
     expect(entry.resolvedModulePath).toBe(X_JS);
     expect(entry.resolvedDeclarationPath).toBeUndefined();
   });
+});
+
+// The settings change while the editor runs, and the JavaScript file is read
+// again with them. Its declaration takes its flag, and isn't read again
+it('Gives a declaration the externally imported flag its JavaScript file gains in the editor', () => {
+  const X_JS = join(TEST_PACKAGE_DIR, 'x.js');
+  const X_DTS = join(TEST_PACKAGE_DIR, 'x.d.ts');
+  function lintInEditor(
+    filePath: string,
+    fileContents: string,
+    settings: ParsedPackageSettings
+  ) {
+    updateCacheForFile({ filePath, fileContents, packageSettings: settings });
+  }
+  function getDeclarationFlags() {
+    const { isExternallyImported, exports } = getCodeFile(X_DTS);
+    return {
+      isExternallyImported,
+      exports: exports.map((entry) => entry.isExternallyImported),
+    };
+  }
+
+  _testOnlyResetPackageInfo();
+  initializePackage(packageSettings);
+  lintInEditor(X_JS, 'export const x = 1;', packageSettings);
+  lintInEditor(X_DTS, 'export declare const x: number;', packageSettings);
+  expect(getDeclarationFlags()).toEqual({
+    isExternallyImported: false,
+    exports: [false],
+  });
+
+  lintInEditor(X_JS, 'export const x = 1;', {
+    ...packageSettings,
+    externallyImported: [{ file: ignore().add('/x.js') }],
+  });
+  expect(getDeclarationFlags()).toEqual({
+    isExternallyImported: true,
+    exports: [true],
+  });
+  _testOnlyResetPackageInfo();
 });
 
 // A first entry changes what the path resolves to, so it is a change. Reading

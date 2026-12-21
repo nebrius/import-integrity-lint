@@ -338,8 +338,9 @@ export function updateCacheFromFileSystem({
   // Read each added or modified file again, unless the editor read it after it
   // was last saved. A file whose entry changes type (a new file, or one that
   // parses for the first time) or entry point can move where any file's
-  // imports resolve, as a deleted file can. Any other change moves only the
-  // file's own.
+  // imports resolve, as a deleted file can, and a change to its entry point
+  // flags also reaches a declaration beside it. Any other change moves only
+  // the file's own.
   let numTypeChanges = 0;
   let numEntryPointChanges = 0;
   const filesToResolve: string[] = [];
@@ -380,7 +381,7 @@ export function updateCacheFromFileSystem({
       // the time between saves or between an AI's edits.
       if (change === 'fileType') {
         numTypeChanges++;
-      } else if (change === 'entryPointSpecifier') {
+      } else if (change === 'entryPoint') {
         numEntryPointChanges++;
       } else {
         filesToResolve.push(filePath);
@@ -560,13 +561,14 @@ export function updateCacheForFile({
       break;
     }
     case 'fileType':
-    case 'entryPointSpecifier': {
+    case 'entryPoint': {
       // A new file can change where other files' imports resolve, e.g.
       // `foo.ts` created beside `foo.js` takes over `./foo.js`, and so can one
       // that parses for the first time, or one that becomes another entry
-      // point, which an import of the package's own name reaches. So every
-      // import is resolved again, as when the filesystem sync sees an added
-      // file.
+      // point, which an import of the package's own name reaches. A change to
+      // a file's entry point flags also changes those of a declaration beside
+      // it. So every file is resolved again, as when the filesystem sync sees
+      // an added file.
       // TODO: like the filesystem sync, this could recompute only the imports
       // whose last path segment could name the file
       resolvedPackageInfo = computeResolvedInfo(basePackageInfo);

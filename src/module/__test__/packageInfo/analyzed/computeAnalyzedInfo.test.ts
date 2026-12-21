@@ -2067,7 +2067,10 @@ describe('A JavaScript module with a sibling declaration', () => {
   const JS = join(PAIR_DIR, 'x.js');
   const DTS = join(PAIR_DIR, 'x.d.ts');
 
-  function analyze(sources: Record<string, string>) {
+  function analyze(
+    sources: Record<string, string>,
+    entryPoints: Record<string, string> = {}
+  ) {
     const baseInfo: BasePackageInfo = {
       files: new Map(),
       packageName: 'pairs',
@@ -2086,7 +2089,8 @@ describe('A JavaScript module with a sibling declaration', () => {
         {
           filePath: join(PAIR_DIR, file),
           fileContents,
-          getEntryPointSpecifier: () => undefined,
+          getEntryPointSpecifier: () =>
+            Object.hasOwn(entryPoints, file) ? entryPoints[file] : undefined,
           isExternallyImportedCheck: () => false,
         },
         baseInfo
@@ -2137,6 +2141,22 @@ describe('A JavaScript module with a sibling declaration', () => {
       expect(entry.rootModulePath).toBe(JS);
       expect(entry.rootExportEntry).toBe(exportOf(DTS, 'Bar'));
     }
+  });
+
+  it('counts a re-export in the declaration of an entry point as an import', () => {
+    // Only a declaration can re-export a type, and kinds.ts defines it
+    const sources = {
+      'x.d.ts': `export declare class Foo {}\nexport type { Square } from './kinds.js';`,
+      'kinds.ts': `export interface Square {}\nexport interface Unused {}`,
+    };
+    const KINDS = join(PAIR_DIR, 'kinds.ts');
+
+    const asEntryPoint = analyze(sources, { 'x.js': 'pairs' });
+    expect(asEntryPoint.exportOf(KINDS, 'Square').importedBy).toHaveLength(1);
+    expect(asEntryPoint.exportOf(KINDS, 'Unused').importedBy).toEqual([]);
+
+    const asInternal = analyze(sources);
+    expect(asInternal.exportOf(KINDS, 'Square').importedBy).toEqual([]);
   });
 
   it('finds a JavaScript export through a value import', () => {

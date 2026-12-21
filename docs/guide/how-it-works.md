@@ -81,7 +81,7 @@ A relative module specifier, and an alias's target, name a file the way they do 
 2. Then the whole name with each of these added, in this order: `.ts`, `.tsx`, `.js`, `.jsx`, `.d.ts`, `.mts`, `.mjs`, `.cjs`, `.json`, `.css`, `.wasm`, `.node`. So a name with no extension never names a `.cts` file, names a file that isn't code only when no code file or declaration matches, and never names a file with any other extension, such as `logo.svg` for `./logo`.
 3. Last, the path as a folder, which names its index file, tried with the same extensions as step 2.
 
-A relative specifier that ends in `/`, `.` or `..`, and an alias whose target ends in `/`, name only a folder's index. A JavaScript file with a declaration beside it (`foo.js` with `foo.d.ts`, `foo.mjs` with `foo.d.mts`, `foo.cjs` with `foo.d.cts`) is one module: a specifier that names either file resolves to the JavaScript file, and rules read both.
+A relative specifier that ends in `/`, `.` or `..`, and an alias whose target ends in `/`, name only a folder's index. A JavaScript file with a declaration beside it (`foo.js` with `foo.d.ts`, `foo.mjs` with `foo.d.mts`, `foo.cjs` with `foo.d.cts`) is one module: a specifier that names either file resolves to the JavaScript file, and rules read both. The declaration is part of an entry point or externally imported file when the JavaScript file is one.
 
 ## Phase 3: Import graph analysis
 
