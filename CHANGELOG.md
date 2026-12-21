@@ -1,6 +1,6 @@
 # CHANGELOG
 
-## Unreleased
+## 3.1.0 (2026-12-20)
 
 - Added SvelteKit support ([#49](https://github.com/nebrius/import-integrity-lint/issues/49)):
   - A module specifier that starts with `$` and that no alias claims, such as `$app/navigation`, is a built-in module that SvelteKit provides, with the provider `sveltekit`. `no-unlisted-dependencies` no longer reports it, and `no-builtin-modules` reports it unless its `allow` option includes `'sveltekit'`. See [no-builtin-modules](https://nebrius.github.io/import-integrity-lint/rules/no-builtin-modules/)
