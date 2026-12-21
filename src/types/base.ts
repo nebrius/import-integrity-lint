@@ -522,6 +522,13 @@ export type BasePackageInfo = {
   wildcardAliases: ParsedPackageSettings['wildcardAliases'];
 
   /**
+   * The entries of the package's package.json `imports`, such as
+   * `"#lib/*": "./src/lib/*"`, through which a name that starts with `#`
+   * reaches a file
+   */
+  subpathImports: ParsedPackageSettings['subpathImports'];
+
+  /**
    * Mapping of available third party dependencies by module specifier name
    * scoped to the folder they're in. For example, in the case of a monorepo
    * with the following structure:

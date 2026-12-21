@@ -1,8 +1,9 @@
 import { splitPathIntoSegments } from './files.js';
 
-// The keys passed to getSubpathEntry are package and repo root directories, so
-// the set of distinct keys is small and bounded. Splitting is a pure function
-// of the key string, so the segments are memoized for the life of the process.
+// The keys looked up are package and repo root directories, and the folders of
+// a package's package.json files, so the set of distinct keys is small and
+// bounded. Splitting is a pure function of the key string, so the segments
+// are memoized for the life of the process.
 const keySegmentsCache = new Map<string, string[]>();
 function getKeySegments(path: string) {
   let segments = keySegmentsCache.get(path);
@@ -23,10 +24,23 @@ export function getSubpathEntry<T>({
   filePath: string;
   data: Map<string, T>;
 }) {
+  const key = getSubpathKey({ filePath, keys: data.keys() });
+  return key === undefined ? undefined : data.get(key);
+}
+
+// The longest of `keys` that is a directory prefix of `filePath`, compared as
+// getSubpathEntry compares them
+export function getSubpathKey({
+  filePath,
+  keys,
+}: {
+  filePath: string;
+  keys: Iterable<string>;
+}) {
   const filePathSegments = splitPathIntoSegments(filePath);
-  let longestMatch: T | undefined;
+  let longestMatch: string | undefined;
   let longestMatchLength = -1;
-  for (const [path, value] of data) {
+  for (const path of keys) {
     const pathSegments = getKeySegments(path);
     // A key that isn't longer than the current best can't win, so skip the
     // segment comparison entirely
@@ -41,7 +55,7 @@ export function getSubpathEntry<T>({
       }
     }
     if (isMatch) {
-      longestMatch = value;
+      longestMatch = path;
       longestMatchLength = pathSegments.length;
     }
   }

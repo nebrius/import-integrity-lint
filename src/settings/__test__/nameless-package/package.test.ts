@@ -39,6 +39,7 @@ it('Fetchings settings from package.json', () => {
     defaultIgnoreOverrides: [],
     testFilePatterns: [],
     wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
   };
   expect(packageSettings).toEqual(expected);

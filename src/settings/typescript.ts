@@ -16,13 +16,15 @@ type TypeScriptSettings = Pick<PackageSettings, 'alias'> & {
   outDir?: string;
 };
 
+// Where tsc reads the source of a compiled file, each folder in the form
+// package.json uses, relative to the config's folder
+export type TypeScriptMapping = {
+  rootDir: string;
+  outDir: string;
+};
+
 type ExtendedTypeScriptSettings = Pick<PackageSettings, 'alias'> & {
-  mapping:
-    | {
-        rootDir: string;
-        outDir: string;
-      }
-    | undefined;
+  mapping: TypeScriptMapping | undefined;
 };
 
 export function getTypeScriptSettings(

@@ -48,6 +48,7 @@ it('Resolves tsconfig paths entries that omit extensions or use index files', ()
     wildcardAliases: {
       '@subdir/': join(TEST_PACKAGE_DIR, 'src', 'sub' + sep),
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       '@a': join(TEST_PACKAGE_DIR, 'src', 'a'),
       '@dir': join(TEST_PACKAGE_DIR, 'src', 'dir'),

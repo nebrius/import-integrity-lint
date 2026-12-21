@@ -1,0 +1,9 @@
+{
+  "name": "conf-paths",
+  "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*",
+    "#shared/*": "./src/shared-imports/*",
+    "#both": "./src/both-imports.js"
+  }
+}

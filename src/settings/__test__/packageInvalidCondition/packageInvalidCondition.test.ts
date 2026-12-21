@@ -13,6 +13,7 @@ it('Skips and warns on conditional exports with no recognized condition', () => 
 
   expect(result).toEqual({
     packageName: 'package-invalid-condition-test',
+    subpathImports: { exact: {}, wildcard: [] },
     exports: {
       './valid': './valid.js',
     },
@@ -20,7 +21,7 @@ it('Skips and warns on conditional exports with no recognized condition', () => 
 
   expect(warnSpy).toHaveBeenCalledTimes(1);
   expect(warnSpy.mock.calls[0][0]).toContain('"."');
-  expect(warnSpy.mock.calls[0][0]).toContain('worker, browser');
+  expect(warnSpy.mock.calls[0][0]).toContain('"worker":"./worker.js"');
 
   warnSpy.mockRestore();
 });

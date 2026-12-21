@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { getSubpathEntry } from '../getSubpathEntry.js';
+import { getSubpathEntry, getSubpathKey } from '../getSubpathEntry.js';
 
 it('Returns the entry whose key is the longest directory prefix of the file', () => {
   const data = new Map([
@@ -85,4 +85,15 @@ it('Returns identical results across repeated lookups against the same map', () 
       getSubpathEntry({ filePath: '/elsewhere/z.ts', data })
     ).toBeUndefined();
   }
+});
+
+it('Returns the key itself, the deepest folder above the file', () => {
+  const keys = ['/repo', '/repo/packages/a', '/repo/packages/a/scripts'];
+  expect(getSubpathKey({ filePath: '/repo/packages/a/src/x.ts', keys })).toBe(
+    '/repo/packages/a'
+  );
+  expect(
+    getSubpathKey({ filePath: '/repo/packages/a/scripts/y.ts', keys })
+  ).toBe('/repo/packages/a/scripts');
+  expect(getSubpathKey({ filePath: '/other/z.ts', keys })).toBeUndefined();
 });

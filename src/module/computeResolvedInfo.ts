@@ -11,7 +11,7 @@ import type {
   ResolvedPackageInfo,
 } from '../types/resolved.js';
 import type { Aliases } from '../util/alias.js';
-import { getAliasTarget } from '../util/alias.js';
+import { getAliasTarget, getSubpathImport } from '../util/alias.js';
 import {
   findModuleFile,
   getDeclarationPathFor,
@@ -22,6 +22,7 @@ import {
 } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
 import { isListedDependency } from '../util/files.js';
+import { getSubpathKey } from '../util/getSubpathEntry.js';
 
 export function computeResolvedInfo(
   basePackageInfo: BasePackageInfo
@@ -143,10 +144,103 @@ function resolveFile(
  * specifiers already written were resolved.
  */
 type ResolutionInputs = Aliases &
-  Pick<BasePackageInfo, 'availableThirdPartyDependencies' | 'packageName'> &
+  Pick<
+    BasePackageInfo,
+    | 'availableThirdPartyDependencies'
+    | 'packageName'
+    | 'packageRootDir'
+    | 'subpathImports'
+  > &
   Pick<ResolvedPackageInfo, 'entryPointPathBySpecifier'> & {
     files: Pick<Map<string, Pick<BaseFileDetails, 'fileType'>>, 'has' | 'get'>;
   };
+
+/**
+ * What an alias makes of a specifier it claims
+ */
+type AliasResolution = {
+  // The absolute path the alias names, before any extension or index file is
+  // tried, or `undefined` for an `imports` entry the plugin doesn't follow,
+  // such as a `null`
+  target: string | undefined;
+
+  // The file the target reaches, if any
+  file: string | undefined;
+
+  // Whether the alias is an `imports` entry with conditions, which may name a
+  // different file for each tool
+  isConditional: boolean;
+};
+
+/**
+ * The file a path names among the files we analyze (see `findModuleFile`), so
+ * a path into a folder we don't analyze, such as `dist/` or a dot-folder, or
+ * outside the package, names nothing. A path ending in a separator names only
+ * a folder, even beside a file of the same name.
+ */
+function findPackageFile(packageInfo: ResolutionInputs, path: string) {
+  return findModuleFile(path, (candidate) => packageInfo.files.has(candidate));
+}
+
+/**
+ * The alias a bare specifier goes through, or `undefined` when none claims
+ * it. A tsconfig `paths` or `alias` setting entry is tried first, as
+ * TypeScript tries `paths` first. For a name that starts with `#`, one that
+ * reaches no file gives way to the package.json `imports` entry that matches,
+ * as in TypeScript, when the importing file reads the package's own
+ * package.json (see `readsOwnPackageJson`). An `imports` entry claims the
+ * names it matches even when it has no target.
+ *
+ * A target ending in a separator names only a folder, as one does for an
+ * alias specifier ending in `/` under a `*`. As in tsc, a `/` at the end of
+ * the key of an alias without a `*` plays no part.
+ */
+function resolveAlias(
+  packageInfo: ResolutionInputs,
+  filePath: string,
+  specifier: string
+): AliasResolution | undefined {
+  const target = getAliasTarget(specifier, packageInfo);
+  const file =
+    target === undefined ? undefined : findPackageFile(packageInfo, target);
+  if (file === undefined && specifier.startsWith('#')) {
+    const subpathImport = getSubpathImport(
+      specifier,
+      packageInfo.subpathImports
+    );
+    if (
+      subpathImport !== undefined &&
+      readsOwnPackageJson(packageInfo, filePath)
+    ) {
+      return {
+        target: subpathImport.target,
+        file:
+          subpathImport.target === undefined
+            ? undefined
+            : findPackageFile(packageInfo, subpathImport.target),
+        isConditional: subpathImport.isConditional,
+      };
+    }
+  }
+  return target === undefined
+    ? undefined
+    : { target, file, isConditional: false };
+}
+
+// Whether a file reads the package's own package.json for a name that starts
+// with `#`. Node.js, TypeScript and Vite read the package.json nearest the
+// importing file, so a file under another package.json in the package, such
+// as `scripts/package.json` holding only `"type": "module"`, reads that one,
+// which the plugin doesn't. The package.json files in the package are the keys
+// of its dependency lists, so the nearest is the deepest key above the file.
+function readsOwnPackageJson(packageInfo: ResolutionInputs, filePath: string) {
+  return (
+    getSubpathKey({
+      filePath,
+      keys: packageInfo.availableThirdPartyDependencies.keys(),
+    }) === packageInfo.packageRootDir
+  );
+}
 
 export function resolveModuleSpecifier(
   packageInfo: ResolutionInputs,
@@ -180,38 +274,25 @@ export function resolveModuleSpecifier(
     };
   }
 
-  // A relative path is always first party. Anything else is first party when
-  // an alias claims it, or when it names the importing package itself. A
-  // relative specifier ending in `/`, `.` or `..` names only a folder, as in
-  // tsc. Resolving it drops that signal, so a trailing separator carries it
-  // on.
-  const isRelative = isRelativeSpecifier(moduleSpecifier);
-  const firstPartyPath = isRelative
-    ? resolve(dirname(filePath), moduleSpecifier) +
-      (/(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier) ? sep : '')
-    : getAliasTarget(moduleSpecifier, packageInfo);
-
-  // Candidates are looked up in the files we analyze, so a path into a folder
-  // we don't analyze, such as `dist/` or a dot-folder, or outside the package,
-  // resolves to nothing. A path ending in a separator names only a folder,
-  // even beside a file of the same name. It ends in one for a relative
-  // specifier ending in `/`, `.` or `..`, and for an alias whose target ends
-  // in one, as an alias specifier ending in `/` under a `*` does. As in tsc, a
-  // `/` at the end of the key of an alias without a `*` plays no part.
-  const resolvedModulePath =
-    firstPartyPath === undefined
-      ? undefined
-      : findModuleFile(firstPartyPath, (candidate) =>
-          packageInfo.files.has(candidate)
-        );
-  if (resolvedModulePath !== undefined) {
-    return resolveFirstPartyFile(packageInfo, resolvedModulePath);
+  // A relative path is always first party. A relative specifier ending in
+  // `/`, `.` or `..` names only a folder, as in tsc. Resolving it drops that
+  // signal, so a trailing separator carries it on.
+  if (isRelativeSpecifier(moduleSpecifier)) {
+    const relativeFilePath = findPackageFile(
+      packageInfo,
+      resolve(dirname(filePath), moduleSpecifier) +
+        (/(?:^|\/)\.{1,2}$|\/$/.test(moduleSpecifier) ? sep : '')
+    );
+    return relativeFilePath === undefined
+      ? { resolvedModuleType: 'firstPartyOther', resolvedModulePath: undefined }
+      : resolveFirstPartyFile(packageInfo, relativeFilePath);
   }
-  if (isRelative) {
-    return {
-      resolvedModuleType: 'firstPartyOther',
-      resolvedModulePath: undefined,
-    };
+
+  // Anything else is first party when an alias claims it, or when it names
+  // the importing package itself
+  const alias = resolveAlias(packageInfo, filePath, moduleSpecifier);
+  if (alias?.file !== undefined) {
+    return resolveFirstPartyFile(packageInfo, alias.file);
   }
 
   // The package's own name, or a subpath of it, reaches the entry point file
@@ -235,12 +316,30 @@ export function resolveModuleSpecifier(
       : resolveFirstPartyFile(packageInfo, entryPointPath);
   }
 
-  if (firstPartyPath === undefined) {
-    // A specifier with a prefix that no alias claimed names a module a
-    // runtime or bundler plugin provides (`bun:test`, `astro:content`,
-    // `virtual:pwa-register`), since no package name can contain a colon. The
-    // prefix names its provider. A URL (`http:`, `https:`, `file:` or `data:`)
-    // is third party.
+  if (alias === undefined) {
+    // No package name can contain a `$`, `#` or `:`, so a specifier with one
+    // of those that no alias claimed names no package:
+    //
+    // - A name that starts with `$` is one of SvelteKit's own modules
+    //   (`$app/navigation`), which SvelteKit provides through Vite.
+    // - A name that starts with `#` means something only through package.json
+    //   `imports`, and no entry matched it, so it names nothing.
+    // - A specifier with a prefix names a module a runtime or bundler plugin
+    //   provides (`bun:test`, `astro:content`, `virtual:pwa-register`), and
+    //   the prefix names its provider. A URL (`http:`, `https:`, `file:` or
+    //   `data:`) is third party.
+    if (moduleSpecifier.startsWith('$')) {
+      return {
+        resolvedModuleType: 'builtin',
+        builtinProvider: 'sveltekit',
+      };
+    }
+    if (moduleSpecifier.startsWith('#')) {
+      return {
+        resolvedModuleType: 'firstPartyOther',
+        resolvedModulePath: undefined,
+      };
+    }
     if (
       hasSpecifierPrefix(moduleSpecifier) &&
       !isUrlSpecifier(moduleSpecifier)

@@ -39,6 +39,7 @@ it('Recovers from an invalid tsconfig file', () => {
     defaultIgnoreOverrides: [],
     testFilePatterns: [],
     wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
   };
   expect(packageSettings).toEqual(expected);

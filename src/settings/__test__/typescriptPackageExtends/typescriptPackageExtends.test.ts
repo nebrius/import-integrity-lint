@@ -41,6 +41,7 @@ it('Fetches settings from tsconfig with package path extends', () => {
     wildcardAliases: {
       '@pkg/': join(TEST_PACKAGE_DIR, 'src/'),
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
   };
   expect(packageSettings).toEqual(expected);

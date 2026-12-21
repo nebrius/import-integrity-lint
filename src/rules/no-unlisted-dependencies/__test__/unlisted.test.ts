@@ -188,6 +188,17 @@ import 'virtual:pwa-register';`,
       filename: FILE_A,
       settings: SETTINGS,
     },
+    // No package name can start with `$` or `#`: a `$` name is one of
+    // SvelteKit's modules, and a `#` name reaches a package.json `imports`
+    // entry or nothing
+    {
+      code: `import { goto } from '$app/navigation';
+import { env } from '$env/static/private';
+import { x } from '#lib/x.js';
+import '#nowhere';`,
+      filename: FILE_A,
+      settings: SETTINGS,
+    },
     // An empty specifier is no-unresolved-imports' to report
     {
       code: `import { x } from ''`,

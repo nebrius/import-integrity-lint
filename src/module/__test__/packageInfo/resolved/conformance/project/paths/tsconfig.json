@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": true, "paths": { "*": ["./src/*"], "#shared/*": ["./src/shared-paths/*"], "#both": ["./src/both-paths.ts"] } } }

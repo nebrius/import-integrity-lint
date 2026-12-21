@@ -6,6 +6,7 @@ import {
   setFileDetails,
   type StrippedResolvedFileDetails,
 } from '../../../../__test__/util.js';
+import type { SubpathImports } from '../../../../settings/package.js';
 import { computeBaseInfo } from '../../../computeBaseInfo.js';
 import {
   computeResolvedInfo,
@@ -421,6 +422,7 @@ function makeBaseInfo() {
     packageName: 'test',
     // This takes in the already formatted version, hence why we join() here
     wildcardAliases: { '@/': TEST_PACKAGE_DIR + sep },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       '@alias': join(TEST_PACKAGE_DIR, 'one/b.ts'),
       // Points at a file in a default-ignored dot-folder
@@ -810,6 +812,7 @@ function resolveStatement(
     dependencies = [],
     packageName,
     entryPoints = {},
+    subpathImports,
   }: {
     consumer?: string;
     fixedAliases?: Record<string, string>;
@@ -817,11 +820,15 @@ function resolveStatement(
     dependencies?: string[];
     packageName?: string;
     entryPoints?: Record<string, string>;
+    subpathImports?: SubpathImports;
   } = {}
 ) {
   const baseInfo = makeBaseInfo();
   if (packageName !== undefined) {
     baseInfo.packageName = packageName;
+  }
+  if (subpathImports !== undefined) {
+    baseInfo.subpathImports = subpathImports;
   }
   Object.assign(baseInfo.fixedAliases, fixedAliases);
   Object.assign(baseInfo.wildcardAliases, wildcardAliases);
@@ -1620,6 +1627,133 @@ describe("The package's own name", () => {
     expect(fileDetails.singleImports[0]).toMatchObject({
       resolvedModuleType: 'firstPartyCode',
       resolvedModulePath: join(LAYOUT_DIR, 'src', 'feature.ts'),
+    });
+  });
+});
+
+describe('SvelteKit modules and package.json imports', () => {
+  // `#lib` and `#lib/*`, the entries SvelteKit's `sv` scaffolds
+  const SUBPATH_IMPORTS: SubpathImports = {
+    exact: {
+      '#lib': {
+        target: join(LAYOUT_DIR, 'src', 'lib', 'index.js'),
+        isConditional: false,
+      },
+    },
+    wildcard: [
+      {
+        keyPrefix: '#lib/',
+        keySuffix: '',
+        target: [join(LAYOUT_DIR, 'src', 'lib') + sep, ''],
+        isConditional: false,
+      },
+    ],
+  };
+
+  it.each([
+    // A name that starts with `$` and that no alias claims is one of
+    // SvelteKit's own modules
+    ['$app/navigation', 'builtin from sveltekit'],
+    ['$app/state', 'builtin from sveltekit'],
+    ['$env/static/private', 'builtin from sveltekit'],
+    ['$service-worker', 'builtin from sveltekit'],
+    // A name that starts with `#` and that no entry claims names nothing
+    ['#nowhere', 'unresolved'],
+    ['#nowhere/x.js', 'unresolved'],
+    // Through `imports`
+    ['#lib', 'src/lib/index.ts'],
+    ['#lib/x.js', 'src/lib/x.ts'],
+    ['#lib/missing.js', 'unresolved'],
+  ])('%s is %s', (specifier, expected) => {
+    expect(
+      resolveStatement(
+        ['src/lib/index.ts', 'src/lib/x.ts'],
+        `import '${specifier}';`,
+        { subpathImports: SUBPATH_IMPORTS }
+      )
+    ).toBe(expected);
+  });
+
+  it('lets an alias claim a name that starts with `$`', () => {
+    // As SvelteKit 2's generated `paths` claim `$lib`
+    const wildcardAliases = { '$lib/': join(LAYOUT_DIR, 'src', 'lib') + sep };
+    expect(
+      resolveStatement(['src/lib/x.ts'], `import '$lib/x';`, {
+        wildcardAliases,
+      })
+    ).toBe('src/lib/x.ts');
+    expect(
+      resolveStatement([], `import '$lib/missing';`, { wildcardAliases })
+    ).toBe('unresolved');
+  });
+
+  it.each([
+    ['fixedAliases', { '#lib/x.js': join(LAYOUT_DIR, 'other', 'x.ts') }, {}],
+    ['wildcardAliases', {}, { '#lib/': join(LAYOUT_DIR, 'other') + sep }],
+  ])(
+    'prefers an alias in %s that reaches a file to an imports entry',
+    (_table, fixedAliases, wildcardAliases) => {
+      expect(
+        resolveStatement(
+          ['src/lib/x.ts', 'other/x.ts'],
+          `import '#lib/x.js';`,
+          { fixedAliases, wildcardAliases, subpathImports: SUBPATH_IMPORTS }
+        )
+      ).toBe('other/x.ts');
+    }
+  );
+
+  it('gives way from an alias that reaches no file to an imports entry', () => {
+    // A catch-all alias, as `"*": ["./src/*"]` in `paths`
+    expect(
+      resolveStatement(['src/lib/x.ts'], `import '#lib/x.js';`, {
+        wildcardAliases: { '': join(LAYOUT_DIR, 'src') + sep },
+        subpathImports: SUBPATH_IMPORTS,
+      })
+    ).toBe('src/lib/x.ts');
+  });
+
+  it('reads no imports entry for a file under a package.json of its own', () => {
+    const baseInfo = makeBaseInfo();
+    baseInfo.subpathImports = SUBPATH_IMPORTS;
+    // The package's own package.json, as resolveStatement lists it, and one
+    // in `scripts`
+    baseInfo.availableThirdPartyDependencies.clear();
+    baseInfo.availableThirdPartyDependencies.set(TEST_PACKAGE_DIR, []);
+    baseInfo.availableThirdPartyDependencies.set(
+      join(LAYOUT_DIR, 'scripts'),
+      []
+    );
+    for (const [file, fileContents] of [
+      ['src/lib/x.ts', ''],
+      ['src/a.ts', `import '#lib/x.js';`],
+      ['scripts/a.ts', `import '#lib/x.js';`],
+    ]) {
+      setFileDetails(
+        {
+          filePath: join(LAYOUT_DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const resolvedInfo = computeResolvedInfo(baseInfo);
+    const getResolvedPath = (file: string) => {
+      const fileDetails = resolvedInfo.files.get(join(LAYOUT_DIR, file));
+      if (fileDetails?.fileType !== 'code') {
+        throw new Error(`${file} should be a code file`);
+      }
+      return fileDetails.sideEffectImports[0];
+    };
+    expect(getResolvedPath('src/a.ts')).toMatchObject({
+      resolvedModuleType: 'firstPartyCode',
+      resolvedModulePath: join(LAYOUT_DIR, 'src', 'lib', 'x.ts'),
+    });
+    expect(getResolvedPath('scripts/a.ts')).toMatchObject({
+      resolvedModuleType: 'firstPartyOther',
+      resolvedModulePath: undefined,
     });
   });
 });

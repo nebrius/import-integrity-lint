@@ -45,6 +45,7 @@ it('Fetchings settings from typescript', () => {
     wildcardAliases: {
       '@/': join(TEST_PACKAGE_DIR, 'src/'),
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       '@a': FILE_A,
       '@foo': join(TEST_PACKAGE_DIR, 'node_modules', 'foo', 'a.ts'),

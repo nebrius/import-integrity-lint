@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join, posix } from 'node:path';
+import { join } from 'node:path';
 
 import type { Ignore } from 'ignore';
 import ignore from 'ignore';
@@ -13,15 +13,14 @@ import {
 import { exitWithError, exitWithInternalError } from '../util/error.js';
 import {
   getMonorepoPackages,
-  getRelativePathFromRoot,
   isPathWithinDir,
   toAbsoluteAliasTarget,
-  toDotRelativePath,
 } from '../util/files.js';
 import { getSubpathEntry } from '../util/getSubpathEntry.js';
 import { debug, warn } from '../util/logging.js';
 import { getInferredFrameworkImportedFiles } from './framework.js';
-import { getPackageJsonSettings } from './package.js';
+import type { SubpathImports } from './package.js';
+import { getPackageJsonSettings, mapOutDirToRootDir } from './package.js';
 import { getTypeScriptSettings } from './typescript.js';
 import type { PackageSettings, RepoUserSettings } from './user.js';
 import {
@@ -52,6 +51,7 @@ export type ParsedPackageSettings = Omit<
   defaultIgnoreOverrides: string[];
   wildcardAliases: Record<string, string>;
   fixedAliases: Record<string, string>;
+  subpathImports: SubpathImports;
   entryPoints: Array<
     | { type: 'dynamic'; subPathPattern: string; filePattern: RegExp }
     | { type: 'static'; subPath: string; filePath: string }
@@ -238,8 +238,11 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
     getTypeScriptSettings(packageRootDir);
 
   // Get package.json settings
-  const { exports: packageJsonExports, ...packageJsonSettings } =
-    getPackageJsonSettings(packageRootDir);
+  const {
+    exports: packageJsonExports,
+    subpathImports,
+    ...packageJsonSettings
+  } = getPackageJsonSettings(packageRootDir, mapping);
 
   // Get frameworks-specific settings
   const inferredFrameworkImportedFiles =
@@ -260,6 +263,7 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
       // excluded from both direct-use branches below (the mapping branch
       // rewrites them back to source instead)
       const isDeclaration = isDeclarationFile(value);
+      const baseFile = mapOutDirToRootDir(value, mapping);
 
       // If this is a TypeScript file, we know it's not mapped and can use its
       // entry directly
@@ -272,16 +276,7 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
         inferredEntryPoints[key] = value;
       }
       // Exports under TypeScript's outDir get mapped back to source
-      else if (mapping && isPathWithinDir(mapping.outDir, value, '/')) {
-        // Joined, not concatenated, so that a rootDir of `./` (the config's
-        // own folder) gives `./src/index.js` and not `.//src/index.js`, which
-        // would match no entry point. Both sides use `/`, as exports do.
-        const baseFile = toDotRelativePath(
-          posix.join(
-            mapping.rootDir,
-            getRelativePathFromRoot(mapping.outDir, value)
-          )
-        );
+      else if (baseFile !== undefined) {
         // Strip an extension. Treats `.d.ts`, `.d.mts`, `.d.cts` as single
         // units so the types-only-package case (`exports: { '.': { types:
         // './dist/index.d.ts' } }`, source at `./src/index.ts`) survives the
@@ -504,6 +499,7 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
     packageRootDir,
     wildcardAliases,
     fixedAliases,
+    subpathImports,
     entryPoints: parsedEntryPoints,
     externallyImported: parsedExternallyImported,
     ignorePatterns,

@@ -14,15 +14,17 @@ import type {
 export type Resolved =
   | {
       // A module the runtime or a bundler plugin provides: one of Node.js's,
-      // with or without `node:`, Bun's `bun`, or a specifier with any other
-      // prefix (`bun:test`, `astro:content`) that no alias claimed. A URL
-      // (`http:`, `https:`, `file:` or `data:`) is third party.
+      // with or without `node:`, Bun's `bun`, one of SvelteKit's, a name
+      // starting with `$` (`$app/navigation`) that no alias claimed, or a
+      // specifier with any other prefix (`bun:test`, `astro:content`) that no
+      // alias claimed. A URL (`http:`, `https:`, `file:` or `data:`) is third
+      // party.
       resolvedModuleType: 'builtin';
 
       // The environment that defines the module: `node` for Node.js's own
-      // modules, with or without `node:`, `bun` for `bun`, and otherwise the
-      // prefix without its colon (`bun` for `bun:test`, `astro` for
-      // `astro:content`)
+      // modules, with or without `node:`, `bun` for `bun`, `sveltekit` for a
+      // name starting with `$`, and otherwise the prefix without its colon
+      // (`bun` for `bun:test`, `astro` for `astro:content`)
       builtinProvider: string;
 
       // Declared so that code can read a statement's paths without first
@@ -91,7 +93,9 @@ export type Resolved =
        * have been to import a code file, we don't know for sure. Pretending
        * it's always a non-code file is safer. A specifier that names the
        * importing package itself is one of these when no entry point file has
-       * that specifier.
+       * that specifier. So is a name starting with `#` that no package.json
+       * `imports` entry claims, or that an entry claims without a target the
+       * plugin follows, such as `null`.
        *
        * This is also how a dynamic import with no static specifier
        * (`import(someVariable)`) is recorded: there is nothing to resolve, so

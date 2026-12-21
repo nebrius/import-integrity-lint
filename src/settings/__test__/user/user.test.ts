@@ -73,6 +73,7 @@ it('Fetchings user supplied settings', () => {
     wildcardAliases: {
       '@/': join(TEST_PACKAGE_DIR, 'src' + sep),
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       '@a': FILE_A,
     },
@@ -915,6 +916,7 @@ it('Loads package settings from import-integrity.config.json in single-repo mode
     wildcardAliases: {
       '@/': join(CONFIG_FILE_PACKAGE_DIR, 'src' + sep),
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       '@a': CONFIG_FILE_FILE_A,
     },

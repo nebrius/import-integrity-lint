@@ -1,0 +1,19 @@
+{
+  "name": "exports-subpaths",
+  "exports": {
+    ".": "./index.js",
+    "./nested": {
+      "import": { "types": "./nested.d.mts", "default": "./nested.mjs" },
+      "require": { "types": "./nested.d.cts", "default": "./nested.cjs" }
+    },
+    "./blocked-condition": { "node": null, "default": "./unused.js" },
+    "./array": ["./array.js"],
+    "./null-first": [null, "./null-first.js"],
+    "./all-null": [null, null],
+    "./internal/*": null,
+    "./*": "./src/*.ts",
+    "./unknown": { "worker": "./worker.js" },
+    "./empty": [],
+    "./unknown-array": [{ "worker": "./worker.js" }]
+  }
+}

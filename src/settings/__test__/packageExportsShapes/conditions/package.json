@@ -1,0 +1,8 @@
+{
+  "name": "exports-conditions",
+  "exports": {
+    "types": "./index.d.ts",
+    "import": "./index.mjs",
+    "require": "./index.cjs"
+  }
+}

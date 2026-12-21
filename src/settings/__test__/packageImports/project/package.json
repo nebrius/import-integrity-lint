@@ -1,0 +1,28 @@
+{
+  "name": "package-imports-test",
+  "type": "module",
+  "imports": {
+    "#lib": "./src/lib/index.js",
+    "#lib/*": "./src/lib/*",
+    "#folder": "./src/lib",
+    "#u/*": "./src/u/*.js",
+    "#i/*.js": "./src/i/*.js",
+    "#i/*.css": "./src/i/*.css",
+    "#out/*": "./dist/*",
+    "#outx": "./dist/x.js",
+    "#both": "./src/both-imports.js",
+    "#c": { "browser": "./src/c-browser.js", "default": "./src/c-default.js" },
+    "#internal/private/*": null,
+    "#null-first": [null, "./src/null-first.js"],
+    "#dep": "some-package",
+    "#cdep": { "node": "node:crypto", "default": "./src/crypto.js" },
+    "#up": "../outside.js",
+    "#escape": "./../outside.js",
+    "#star/*": "./src/star/*/*.js",
+    "#half/*": "./src/half.js",
+    "#half2": "./src/*.js",
+    "#two/*/*": "./src/*/*",
+    "#unknown": { "worker": "./src/worker.js" },
+    "not-hash": "./src/x.js"
+  }
+}

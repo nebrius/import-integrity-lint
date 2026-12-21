@@ -49,6 +49,7 @@ it('Keeps tsconfig paths entries that do not resolve to anything on disk, with a
     wildcardAliases: {
       '@missing/': join(TEST_PACKAGE_DIR, 'src', 'no-such-dir') + sep,
     },
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {
       // Stored as written. The resolver turns it into a file
       '@valid': join(TEST_PACKAGE_DIR, 'src', 'a'),

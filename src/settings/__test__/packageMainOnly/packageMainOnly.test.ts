@@ -11,6 +11,7 @@ it('Falls back to main and normalizes bare main paths when no exports field is p
 
   expect(result).toEqual({
     packageName: 'package-main-only-test',
+    subpathImports: { exact: {}, wildcard: [] },
     exports: {
       '.': './index.js',
     },

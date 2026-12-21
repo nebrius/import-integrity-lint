@@ -1,0 +1,4 @@
+{
+  "name": "exports-array",
+  "exports": [{ "worker": "./worker.js" }, "./index.js", "./fallback.js"]
+}

@@ -457,6 +457,7 @@ it('Ambiguous static + dynamic entry points throw during package initialization'
     packageRootDir: PACKAGE_F_DIR,
     packageName: '@test/package-f',
     wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
     entryPoints: [
       { type: 'static', subPath: '.', filePath: './a.ts' },
@@ -488,6 +489,7 @@ it('Ambiguous dynamic + dynamic entry points throw during package initialization
     packageRootDir: PACKAGE_F_DIR,
     packageName: '@test/package-f',
     wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
     entryPoints: [
       {
@@ -597,6 +599,7 @@ describe('What another package reaches in an entry point', () => {
       files: new Map(),
       packageName,
       packageRootDir,
+      subpathImports: { exact: {}, wildcard: [] },
       fixedAliases: {},
       wildcardAliases: {},
       availableThirdPartyDependencies: new Map(),

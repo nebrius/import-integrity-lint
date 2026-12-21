@@ -32,6 +32,18 @@ ruleTester.run('no-external-barrel-reexports', noExternalBarrelReexports, {
         },
       },
     },
+    // A name that starts with `#` is first party, through a package.json
+    // `imports` entry or with no file
+    {
+      code: `export * from '#lib/x.js';\nexport * from '#nowhere';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: ``,
       filename: FILE_A,
@@ -67,6 +79,18 @@ ruleTester.run('no-external-barrel-reexports', noExternalBarrelReexports, {
     },
     {
       code: `export * from 'node:path';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noExternalBarrelReexports' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // One of SvelteKit's modules is a builtin
+    {
+      code: `export * from '$app/navigation';`,
       filename: FILE_A,
       errors: [{ messageId: 'noExternalBarrelReexports' }],
       settings: {

@@ -1,5 +1,8 @@
 {
   "name": "@unlisted/one",
+  "imports": {
+    "#lib/*": "./lib/*"
+  },
   "dependencies": {
     "@unlisted/two": "*",
     "@types/react": "*",

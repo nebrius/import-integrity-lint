@@ -70,6 +70,18 @@ import fs from 'node:fs';`,
         },
       },
     },
+    // SvelteKit's modules, the names that start with `$`
+    {
+      code: `import { goto } from '$app/navigation';`,
+      filename: FILE_A,
+      options: [{ allow: 'sveltekit' }],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // A bundler plugin's modules are its prefix's
     {
       code: `import { registerSW } from 'virtual:pwa-register';`,
@@ -238,6 +250,22 @@ import { DurableObject } from 'cloudflare:workers';`,
         {
           messageId: 'noBuiltinModules',
           data: { specifier: 'bun:test', provider: 'bun' },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `import { goto } from '$app/navigation';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'noBuiltinModules',
+          data: { specifier: '$app/navigation', provider: 'sveltekit' },
         },
       ],
       settings: {

@@ -1,5 +1,10 @@
 import { join, sep } from 'node:path';
 
+import type {
+  SubpathImport,
+  SubpathImports,
+  WildcardSubpathImport,
+} from '../settings/package.js';
 import type { ParsedPackageSettings } from '../settings/settings.js';
 
 export type Aliases = Pick<
@@ -75,6 +80,88 @@ function getWildcardTarget(
   // the target and names no file, and the alias still claims it.
   const rest = specifier.slice(bestPrefix.length);
   return join(wildcardAliases[bestPrefix] + (rest === '' ? '*' : rest));
+}
+
+// The wildcard entry each specifier looked up selects, and the target it
+// gives, per `imports` table, kept for the same reason as `wildcardTargets`
+const subpathImportTargets = new WeakMap<
+  WildcardSubpathImport[],
+  Map<string, SubpathImport | undefined>
+>();
+
+/**
+ * The package.json `imports` entry a specifier selects, with the absolute path
+ * it names before any extension is resolved, or `undefined` when no entry
+ * matches. Selection follows Node.js: the entry whose key is the specifier,
+ * else, among the wildcard entries whose key's text before and after the `*`
+ * start and end the specifier with something left between them for the `*`,
+ * the one with the longest text before the `*`, then the longest key. The
+ * order package.json lists them in is irrelevant. The target has the text the
+ * key's `*` matched in place of each `*` it holds. An entry with no target
+ * still selects the specifier.
+ */
+export function getSubpathImport(
+  specifier: string,
+  { exact, wildcard }: SubpathImports
+): SubpathImport | undefined {
+  // Only the table's own keys count, as in getAliasTarget
+  if (Object.hasOwn(exact, specifier)) {
+    return exact[specifier];
+  }
+
+  let targets = subpathImportTargets.get(wildcard);
+  if (targets === undefined) {
+    targets = new Map();
+    subpathImportTargets.set(wildcard, targets);
+  }
+  if (targets.has(specifier)) {
+    return targets.get(specifier);
+  }
+  const entry = getWildcardSubpathImport(specifier, wildcard);
+  const subpathImport =
+    entry === undefined
+      ? undefined
+      : {
+          // The matched text takes the place of each `*` in the target
+          target:
+            entry.target &&
+            join(
+              entry.target.join(
+                specifier.slice(
+                  entry.keyPrefix.length,
+                  specifier.length - entry.keySuffix.length
+                )
+              )
+            ),
+          isConditional: entry.isConditional,
+        };
+  targets.set(specifier, subpathImport);
+  return subpathImport;
+}
+
+function getWildcardSubpathImport(
+  specifier: string,
+  wildcard: WildcardSubpathImport[]
+) {
+  // No two keys are equal, and two keys with as long a text before the `*`
+  // and as long a key that both match a specifier are equal, so the best
+  // match is unique
+  let best: WildcardSubpathImport | undefined;
+  for (const entry of wildcard) {
+    const { keyPrefix, keySuffix } = entry;
+    if (
+      specifier.length > keyPrefix.length + keySuffix.length &&
+      specifier.startsWith(keyPrefix) &&
+      specifier.endsWith(keySuffix) &&
+      (best === undefined ||
+        keyPrefix.length > best.keyPrefix.length ||
+        (keyPrefix.length === best.keyPrefix.length &&
+          keySuffix.length > best.keySuffix.length))
+    ) {
+      best = entry;
+    }
+  }
+  return best;
 }
 
 type WildcardAlias = { symbol: string; path: string };

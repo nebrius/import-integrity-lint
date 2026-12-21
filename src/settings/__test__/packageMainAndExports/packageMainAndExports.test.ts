@@ -11,6 +11,7 @@ it('Fills in the "." subpath from main when exports lacks it', () => {
 
   expect(result).toEqual({
     packageName: 'package-main-and-exports-test',
+    subpathImports: { exact: {}, wildcard: [] },
     exports: {
       // main fills in '.' since exports has no '.' entry of its own
       '.': './main.js',

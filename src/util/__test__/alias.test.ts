@@ -2,7 +2,15 @@ import { join, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { getAliasTarget, getWildcardAliasesContaining } from '../alias.js';
+import type {
+  SubpathImports,
+  WildcardSubpathImport,
+} from '../../settings/package.js';
+import {
+  getAliasTarget,
+  getSubpathImport,
+  getWildcardAliasesContaining,
+} from '../alias.js';
 
 const ROOT = join('/', 'project');
 const SRC = join(ROOT, 'src') + '/';
@@ -177,5 +185,167 @@ describe('getWildcardAliasesContaining', () => {
     expect(getSymbols(BUTTON, { '@/': SRC_DIR })).toEqual(['@/']);
     expect(getSymbols(BUTTON, { '@c/': COMPONENTS_DIR })).toEqual(['@c/']);
     expect(getSymbols(BUTTON, { '@/': SRC_DIR })).toEqual(['@/']);
+  });
+});
+
+describe('getSubpathImport', () => {
+  // A wildcard entry as settings store one: the key and the absolute target,
+  // each split at its `*`
+  function wildcard(
+    key: string,
+    target: string | null,
+    isConditional = false
+  ): WildcardSubpathImport {
+    const [keyPrefix, keySuffix] = key.split('*');
+    return {
+      keyPrefix,
+      keySuffix,
+      target: target === null ? undefined : splitTarget(target),
+      isConditional,
+    };
+  }
+
+  function splitTarget(target: string) {
+    const [first, ...rest] = target.split('*');
+    return [join(ROOT, first), ...rest];
+  }
+
+  function getTarget(specifier: string, subpathImports: SubpathImports) {
+    return getSubpathImport(specifier, subpathImports)?.target;
+  }
+
+  it('reads the text after the `*` on both sides', () => {
+    const subpathImports = {
+      exact: {},
+      wildcard: [
+        wildcard('#u/*', 'src/u/*.js'),
+        wildcard('#i/*.js', 'src/i/*.js'),
+      ],
+    };
+    expect(getTarget('#u/b', subpathImports)).toBe(join(ROOT, 'src/u/b.js'));
+    expect(getTarget('#u/b.js', subpathImports)).toBe(
+      join(ROOT, 'src/u/b.js.js')
+    );
+    expect(getTarget('#i/c.js', subpathImports)).toBe(join(ROOT, 'src/i/c.js'));
+    expect(getSubpathImport('#i/c', subpathImports)).toBeUndefined();
+  });
+
+  it('puts the matched text in place of each `*` in the target', () => {
+    const subpathImports = {
+      exact: {},
+      wildcard: [
+        wildcard('#star/*', 'src/star/*/*.js'),
+        wildcard('#half/*', 'src/half.js'),
+      ],
+    };
+    expect(getTarget('#star/q', subpathImports)).toBe(
+      join(ROOT, 'src/star/q/q.js')
+    );
+    expect(getTarget('#half/a', subpathImports)).toBe(
+      join(ROOT, 'src/half.js')
+    );
+    expect(getTarget('#half/b/c', subpathImports)).toBe(
+      join(ROOT, 'src/half.js')
+    );
+  });
+
+  it('keeps two keys that share the text before the `*`', () => {
+    const subpathImports = {
+      exact: {},
+      wildcard: [
+        wildcard('#i/*.js', 'src/js/*.js'),
+        wildcard('#i/*.css', 'src/css/*.css'),
+      ],
+    };
+    expect(getTarget('#i/a.js', subpathImports)).toBe(
+      join(ROOT, 'src/js/a.js')
+    );
+    expect(getTarget('#i/a.css', subpathImports)).toBe(
+      join(ROOT, 'src/css/a.css')
+    );
+  });
+
+  it.each([
+    ['in the order listed', ['#a/*', '#a/*.js', '#a/b/*']],
+    ['in the reverse order', ['#a/b/*', '#a/*.js', '#a/*']],
+  ])(
+    'picks the longest text before the `*`, then the longest key, %s',
+    (_order, keys) => {
+      const targets: Record<string, string> = {
+        '#a/*': 'short/*',
+        '#a/*.js': 'long/*.js',
+        '#a/b/*': 'deep/*',
+      };
+      const subpathImports = {
+        exact: {},
+        wildcard: keys.map((key) => wildcard(key, targets[key])),
+      };
+      expect(getTarget('#a/x', subpathImports)).toBe(join(ROOT, 'short/x'));
+      expect(getTarget('#a/x.js', subpathImports)).toBe(
+        join(ROOT, 'long/x.js')
+      );
+      expect(getTarget('#a/b/x.js', subpathImports)).toBe(
+        join(ROOT, 'deep/x.js')
+      );
+    }
+  );
+
+  it('leaves nothing to the `*` unmatched', () => {
+    const subpathImports = {
+      exact: {},
+      wildcard: [wildcard('#lib/*', 'src/lib/*')],
+    };
+    expect(getSubpathImport('#lib/', subpathImports)).toBeUndefined();
+    expect(getTarget('#lib/x/', subpathImports)).toBe(
+      join(ROOT, 'src/lib/x') + sep
+    );
+  });
+
+  it('lets an entry with no target claim the names it matches', () => {
+    // A `null` under a broader pattern blocks the names it matches
+    const subpathImports = {
+      exact: {},
+      wildcard: [
+        wildcard('#internal/*', 'src/internal/*'),
+        wildcard('#internal/private/*', null),
+      ],
+    };
+    expect(getSubpathImport('#internal/private/x.js', subpathImports)).toEqual({
+      target: undefined,
+      isConditional: false,
+    });
+    expect(getTarget('#internal/x.js', subpathImports)).toBe(
+      join(ROOT, 'src/internal/x.js')
+    );
+  });
+
+  it('prefers an exact entry, even one with no target, to a wildcard', () => {
+    // As settings store `"#dep": "some-package"` beside `"#*": "./src/*"`
+    const subpathImports = {
+      exact: { '#dep': { target: undefined, isConditional: false } },
+      wildcard: [wildcard('#*', 'src/*')],
+    };
+    expect(getSubpathImport('#dep', subpathImports)).toEqual({
+      target: undefined,
+      isConditional: false,
+    });
+    expect(getTarget('#other', subpathImports)).toBe(join(ROOT, 'src/other'));
+  });
+
+  it('carries whether the entry holds conditions', () => {
+    const subpathImports = {
+      exact: {
+        '#c': { target: join(ROOT, 'src/c.js'), isConditional: true },
+      },
+      wildcard: [wildcard('#w/*', 'src/w/*', true)],
+    };
+    expect(getSubpathImport('#c', subpathImports)?.isConditional).toBe(true);
+    expect(getSubpathImport('#w/x', subpathImports)?.isConditional).toBe(true);
+  });
+
+  it('matches only names the table lists, not members of Object.prototype', () => {
+    expect(
+      getSubpathImport('constructor', { exact: {}, wildcard: [] })
+    ).toBeUndefined();
   });
 });

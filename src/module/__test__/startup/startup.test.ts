@@ -18,6 +18,7 @@ it('Updates cache when a new file is added', () => {
     packageRootDir: SINGLEREPO_DIR,
     packageName: 'test',
     wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
     entryPoints: [],
     externallyImported: [],

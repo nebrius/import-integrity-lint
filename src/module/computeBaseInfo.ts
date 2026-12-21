@@ -34,6 +34,7 @@ type ComputeBaseInfoOptions = Pick<
   | 'packageRootDir'
   | 'fixedAliases'
   | 'wildcardAliases'
+  | 'subpathImports'
   | 'ignorePatterns'
   | 'ignoreOverridePatterns'
   | 'defaultIgnoreOverrides'
@@ -50,6 +51,7 @@ export function computeBaseInfo({
   packageRootDir,
   fixedAliases,
   wildcardAliases,
+  subpathImports,
   ignorePatterns,
   ignoreOverridePatterns,
   defaultIgnoreOverrides,
@@ -63,6 +65,7 @@ export function computeBaseInfo({
     packageName,
     fixedAliases,
     wildcardAliases,
+    subpathImports,
     availableThirdPartyDependencies: new Map(),
   };
 

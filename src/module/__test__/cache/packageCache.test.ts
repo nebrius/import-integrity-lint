@@ -24,6 +24,7 @@ const packageSettings: ParsedPackageSettings = {
   packageRootDir: TEST_PACKAGE_DIR,
   packageName: 'singlerepo',
   wildcardAliases: {},
+  subpathImports: { exact: {}, wildcard: [] },
   fixedAliases: {},
   entryPoints: [],
   externallyImported: [],

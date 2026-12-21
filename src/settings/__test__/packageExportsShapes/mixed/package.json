@@ -1,0 +1,7 @@
+{
+  "name": "exports-mixed",
+  "exports": {
+    ".": "./index.js",
+    "import": "./index.mjs"
+  }
+}

@@ -11,6 +11,7 @@ it('Parses package.json exports with conditional resolution and main fallback', 
 
   expect(result).toEqual({
     packageName: 'package-exports-test',
+    subpathImports: { exact: {}, wildcard: [] },
     exports: {
       // exports['.'] takes precedence over main
       '.': './root.js',
