@@ -17,6 +17,9 @@ import { noUnusedPackageExports } from '../rule.js';
 //     `await import('four')` cannot blanket-mark exports in other packages.
 //   - packages/eight: its entry point's export is imported only by eight's
 //     own self.ts, through the package's own name.
+//   - packages/source and packages/relay: relay's entry point re-exports both
+//     of source's exports, and only consumer/throughRelay.ts imports one of
+//     them, through relay.
 //
 // The entryPointSpecifier early-return test targets packages/one/scratch.ts
 // (not internal.ts) so it doesn't disturb the reexport source.
@@ -49,6 +52,19 @@ const FILE_EIGHT_ENTRY = join(
   MONOREPO_ROOT_DIR,
   'packages',
   'eight',
+  'entry.ts'
+);
+
+const FILE_SOURCE_ENTRY = join(
+  MONOREPO_ROOT_DIR,
+  'packages',
+  'source',
+  'entry.ts'
+);
+const FILE_RELAY_ENTRY = join(
+  MONOREPO_ROOT_DIR,
+  'packages',
+  'relay',
   'entry.ts'
 );
 
@@ -202,6 +218,35 @@ export const alsoScratch = 2;
   ],
 
   invalid: [
+    // consumer/throughRelay.ts imports `UsedThroughRelay` through relay's
+    // re-export, which reaches it here. Relay's re-export of `RelayedOnly` is
+    // no use of it
+    {
+      code: `export const UsedThroughRelay = 1;
+export const RelayedOnly = 2;
+`,
+      filename: FILE_SOURCE_ENTRY,
+      errors: [
+        {
+          messageId: 'noUnusedPackageExports',
+          data: { name: 'RelayedOnly' },
+          line: 2,
+        },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
+    {
+      code: `export { UsedThroughRelay, RelayedOnly } from 'source';
+`,
+      filename: FILE_RELAY_ENTRY,
+      errors: [
+        {
+          messageId: 'noUnusedPackageExports',
+          data: { name: 'RelayedOnly' },
+        },
+      ],
+      settings: MONOREPO_SETTINGS,
+    },
     // A package's import of its own name is not another package's
     {
       code: `export const UsedBySelfOnly = 1;\n`,

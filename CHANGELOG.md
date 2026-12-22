@@ -12,6 +12,8 @@
   - Gone: `no-unused-exports` reporting a type that only the declaration re-exports, such as `export type { Square } from './kinds.js'`
   - New: a bare `export *` (`no-unnamed-entry-point-exports`), a re-export of a name the target doesn't export (`no-unresolved-imports`), a declaration with no exports (`no-empty-entry-points`), an import that names the declaration itself, such as `./index.d` (`no-entry-point-imports`), and an export that no other package imports (`no-unused-package-exports`). An import from another package reaches the name in both files, so a name that no other package imports is reported in each
   - For custom rules, the data `getESMInfo` returns for such a declaration has its JavaScript file's `entryPointSpecifier` and `isExternallyImported`, and so do `isEntryPoint` and `isExternallyImported` on its exports and re-exports. Their `externallyImportedBy` holds the other packages' imports
+- Fixed `no-unused-package-exports` reporting an export that another package uses through a re-export, such as `x` in `one` when `two` has `export { x } from 'one'` and `three` imports `x` from `two`. An import now reaches an export through re-exports in any package, as it does inside a package, so projects may see fewer reports. A re-export alone still isn't a use, except in a file a framework imports (`externallyImportedFiles`), such as a Next.js page with `export { default } from 'ui/page'`, which now counts
+  - For custom rules, `externallyImportedBy` now lists the uses that reach an entry through re-exports, and re-exports in externally imported files
 
 ## 3.1.0 (2026-12-20)
 

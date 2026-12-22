@@ -14,7 +14,9 @@
       "one": ["./packages/one/entry.ts"],
       "two": ["./packages/two/entry.ts"],
       "three": ["./packages/three/entry.ts"],
-      "four": ["./packages/four/entry.ts"]
+      "four": ["./packages/four/entry.ts"],
+      "source": ["./packages/source/entry.ts"],
+      "relay": ["./packages/relay/entry.ts"]
     }
   },
   "include": ["packages/**/*.ts"]

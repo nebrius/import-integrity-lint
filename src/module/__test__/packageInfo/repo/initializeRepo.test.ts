@@ -1,5 +1,5 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -599,7 +599,8 @@ describe('What another package reaches in an entry point', () => {
     packageRootDir: string,
     packageName: string,
     sources: Record<string, string>,
-    entryPointFile?: string
+    entryPointFile?: string,
+    externallyImportedFiles: string[] = []
   ) {
     const baseInfo: BasePackageInfo = {
       files: new Map(),
@@ -620,7 +621,10 @@ describe('What another package reaches in an entry point', () => {
             filePath === join(packageRootDir, entryPointFile)
               ? packageName
               : undefined,
-          isExternallyImportedCheck: () => false,
+          isExternallyImportedCheck: (filePath) =>
+            externallyImportedFiles.some(
+              (file) => filePath === join(packageRootDir, file)
+            ),
         },
         baseInfo
       );
@@ -842,6 +846,359 @@ describe('What another package reaches in an entry point', () => {
     ).toEqual({
       'export const value = 1;': 1,
       'export const other = 2;': 0,
+    });
+  });
+
+  describe('through re-exports', () => {
+    type PackageSpec = {
+      files: Record<string, string>;
+      entryPoint?: string;
+      externallyImported?: string[];
+    };
+
+    // Analyzes each package, named by its key, and runs the cross-package pass
+    // over all of them. The function it returns gives the named exports and
+    // re-exports of one file, each with the files of the uses that reach it
+    // from another package, such as `c/c.ts`, sorted, so a use listed twice
+    // shows twice
+    function analyzeMonorepo(packages: Record<string, PackageSpec>) {
+      const infos = new Map(
+        Object.entries(packages).map(
+          ([name, { files, entryPoint, externallyImported }]) => {
+            const packageRootDir = join(ROOT, name);
+            return [
+              packageRootDir,
+              analyzePackage(
+                packageRootDir,
+                name,
+                files,
+                entryPoint,
+                externallyImported
+              ),
+            ] as const;
+          }
+        )
+      );
+      computeRepoInfo(infos);
+      return (name: string, file: string) => {
+        const packageRootDir = join(ROOT, name);
+        const fileDetails = infos
+          .get(packageRootDir)
+          ?.files.get(join(packageRootDir, file));
+        if (fileDetails?.fileType !== 'code') {
+          throw new Error(`${name}/${file} should be a code file`);
+        }
+        return Object.fromEntries(
+          [
+            ...fileDetails.exports,
+            ...fileDetails.singleReexports,
+            ...fileDetails.barrelReexports,
+          ].map((entry) => {
+            expectNoDuplicateExternalImporters(entry.externallyImportedBy);
+            return [
+              entry.exportName ?? '*',
+              entry.externallyImportedBy
+                .map(({ filePath }) =>
+                  relative(ROOT, filePath).split(sep).join('/')
+                )
+                .sort(),
+            ] as const;
+          })
+        );
+      };
+    }
+
+    const A = {
+      files: { 'index.ts': 'export const x = 1;\nexport const y = 2;' },
+      entryPoint: 'index.ts',
+    };
+    const C = { files: { 'c.ts': `import { x } from 'b';\nconsole.log(x);` } };
+
+    it('reaches the export a re-export names, and not one only a re-export reaches', () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: { 'index.ts': `export { x, y } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: C,
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+      expect(uses('b', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+    });
+
+    it("reaches through the package's own files", () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: {
+            'index.ts': `export { x } from './internal';`,
+            'internal.ts': `export { x } from 'a';`,
+          },
+          entryPoint: 'index.ts',
+        },
+        c: C,
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+    });
+
+    it("reaches from an import inside the package through the package's own re-export", () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: {
+            'foo.ts': `import { x } from './internal';\nconsole.log(x);`,
+            'internal.ts': `export { x } from 'a';`,
+          },
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['b/foo.ts'], y: [] });
+    });
+
+    it('reaches the export a renamed re-export names', () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: { 'index.ts': `export { x as z } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: { files: { 'c.ts': `import { z } from 'b';\nconsole.log(z);` } },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+    });
+
+    it('reaches every named export through a named barrel, and only values through `import()`', () => {
+      const packages = (app: string) => ({
+        a: {
+          files: { 'index.ts': 'export const x = 1;\nexport interface I {}' },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: { 'index.ts': `export * as ns from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: { files: { 'c.ts': app } },
+      });
+      expect(
+        analyzeMonorepo(packages(`import { ns } from 'b';\nconsole.log(ns);`))(
+          'a',
+          'index.ts'
+        )
+      ).toEqual({ x: ['c/c.ts'], I: ['c/c.ts'] });
+      expect(
+        analyzeMonorepo(packages(`void import('b');`))('a', 'index.ts')
+      ).toEqual({ x: ['c/c.ts'], I: [] });
+    });
+
+    it('reaches through the re-exports of a namespace import', () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: { 'index.ts': `export { x } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: {
+          files: { 'c.ts': `import * as b from 'b';\nconsole.log(b);` },
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+    });
+
+    it('reaches through more than one package', () => {
+      const uses = analyzeMonorepo({
+        d: {
+          files: { 'index.ts': 'export const x = 1;' },
+          entryPoint: 'index.ts',
+        },
+        a: {
+          files: { 'index.ts': `export { x } from 'd';` },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: { 'index.ts': `export { x } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: C,
+      });
+      expect(uses('d', 'index.ts')).toEqual({ x: ['c/c.ts'] });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'] });
+    });
+
+    it('ends a walk that loops between packages', () => {
+      const uses = analyzeMonorepo({
+        a: {
+          files: { 'index.ts': `export { x } from 'b';` },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: { 'index.ts': `export { x } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+        c: C,
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'] });
+      expect(uses('b', 'index.ts')).toEqual({ x: ['c/c.ts'] });
+    });
+
+    it('lists a use once when a module and its declaration both re-export the name', () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: {
+            'index.js': `export { x } from 'a';`,
+            'index.d.ts': `export { x } from 'a';`,
+          },
+          entryPoint: 'index.js',
+        },
+        c: C,
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['c/c.ts'], y: [] });
+    });
+
+    it('counts a re-export in a file a framework imports, and not one in an entry point', () => {
+      const packages = (externallyImported: string[]) => ({
+        a: A,
+        b: {
+          files: { 'page.ts': `export { x } from 'a';` },
+          entryPoint: 'page.ts',
+          externallyImported,
+        },
+      });
+      expect(analyzeMonorepo(packages(['page.ts']))('a', 'index.ts')).toEqual({
+        x: ['b/page.ts'],
+        y: [],
+      });
+      expect(analyzeMonorepo(packages([]))('a', 'index.ts')).toEqual({
+        x: [],
+        y: [],
+      });
+    });
+
+    it('lists a use inside the package once, though other uses come between its re-exports', () => {
+      // The pass scans `internal.d.ts`, then `mid.ts`, then `internal.js`, and
+      // `foo.ts`'s import reaches the re-exports of both files of `./internal`
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: {
+            'internal.d.ts': `export { x } from 'a';`,
+            'mid.ts': `export { x } from 'a';`,
+            'internal.js': `export { x } from 'a';`,
+            'foo.ts': `import { x } from './internal';\nconsole.log(x);`,
+            'bar.ts': `import { x } from './mid';\nconsole.log(x);`,
+          },
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({
+        x: ['b/bar.ts', 'b/foo.ts'],
+        y: [],
+      });
+    });
+
+    it("reaches another package from a package's import of its own name", () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: {
+            'index.ts': `export { x } from 'a';`,
+            'self.ts': `import { x } from 'b';\nconsole.log(x);`,
+          },
+          entryPoint: 'index.ts',
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: ['b/self.ts'], y: [] });
+      expect(uses('b', 'index.ts')).toEqual({ x: [] });
+    });
+
+    it("doesn't count a use on its own package when a walk comes back to it", () => {
+      const uses = analyzeMonorepo({
+        a: {
+          files: {
+            'index.ts': 'export const x = 1;',
+            'foo.ts': `import { x } from './internal';\nconsole.log(x);`,
+            'internal.ts': `export { x } from 'b';`,
+          },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: { 'index.ts': `export { x } from 'a';` },
+          entryPoint: 'index.ts',
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ x: [] });
+      expect(uses('b', 'index.ts')).toEqual({ x: ['a/foo.ts'] });
+    });
+
+    it("doesn't follow a type re-export from an `import()`", () => {
+      // A declaration file's runtime view keeps its types
+      const uses = analyzeMonorepo({
+        a: {
+          files: { 'index.d.ts': 'export interface T {}' },
+          entryPoint: 'index.d.ts',
+        },
+        b: {
+          files: {
+            'index.ts': `export * as ns from './internal';`,
+            'internal.ts': `export type { T } from 'a';`,
+          },
+          entryPoint: 'index.ts',
+        },
+        c: { files: { 'c.ts': `void import('b');` } },
+      });
+      expect(uses('b', 'index.ts')).toEqual({ ns: ['c/c.ts'] });
+      expect(uses('a', 'index.d.ts')).toEqual({ T: [] });
+    });
+
+    it('carries a use on through an entry point that a framework also imports', () => {
+      const uses = analyzeMonorepo({
+        a: A,
+        b: {
+          files: { 'index.ts': `export { x } from 'a';` },
+          entryPoint: 'index.ts',
+          externallyImported: ['index.ts'],
+        },
+        c: C,
+      });
+      expect(uses('a', 'index.ts')).toEqual({
+        x: ['b/index.ts', 'c/c.ts'],
+        y: [],
+      });
+    });
+
+    it("reaches through a named barrel in the package's own file", () => {
+      const uses = analyzeMonorepo({
+        a: {
+          files: { 'index.ts': 'export const v = 1;' },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: {
+            'index.ts': `export * as ns from './internal';`,
+            'internal.ts': `export { v } from 'a';`,
+            'use.ts': `import * as m from './internal';\nconsole.log(m);`,
+          },
+          entryPoint: 'index.ts',
+        },
+        c: { files: { 'c.ts': `import { ns } from 'b';\nconsole.log(ns);` } },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ v: ['b/use.ts', 'c/c.ts'] });
+    });
+
+    it("counts a re-export in a file a framework imports, through the package's own file", () => {
+      const uses = analyzeMonorepo({
+        a: {
+          files: { 'index.ts': 'export default 1;' },
+          entryPoint: 'index.ts',
+        },
+        b: {
+          files: {
+            'page.ts': `export { default } from './local';`,
+            'local.ts': `export { default } from 'a';`,
+          },
+          externallyImported: ['page.ts'],
+        },
+      });
+      expect(uses('a', 'index.ts')).toEqual({ default: ['b/page.ts'] });
     });
   });
 });

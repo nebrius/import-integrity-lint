@@ -149,18 +149,19 @@ type AnalyzedExportBase = {
 
   // Note: this data is not computed until phase 4
   /**
-   * A list of files and import entries that imports this export from another
-   * package in the same monorepo.
-   *
-   * This computation is not as in-depth as `importedBy` because it does not
-   * follow reexports in the consuming package. If another package reexports
-   * this export, then it is immediately considered an external import and added
-   * to this list, instead of tracing through the reexport chain.
+   * The uses from other packages in the same monorepo that reach this entry,
+   * directly or through re-exports in either package, as `importedBy` lists
+   * the imports that reach an export inside a package. A use is an import, or
+   * a re-export in a file a framework imports (`externallyImportedFiles`),
+   * which counts as an import, as it does inside a package. Any other
+   * re-export is no use by itself. A package's own use is never listed.
    *
    * An `import()` gives the module's namespace object, which holds its values
    * and none of its types, so it is not listed on a type export or a type
    * reexport. In a declaration file, whose type flags can't tell a value from
-   * a type, it is listed on every export.
+   * a type, it is listed on every export. It can still be listed on another
+   * package's export that it reaches only through a type re-export in a file
+   * between the entry point it names and the export.
    *
    * This list is an empty array of monorepoRootDir is not set by the user.
    */

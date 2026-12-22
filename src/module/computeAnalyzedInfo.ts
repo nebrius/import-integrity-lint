@@ -262,12 +262,19 @@ type Reachable =
 
 /**
  * Per-file lookup from export name to the entries that supply it, filled in
- * lazily once per phase-3 run. Only `resolveName` consults it, so origins that
- * never resolve a name (e.g. `import * as` of a module with no reexports)
- * never pay for building it. It is keyed on the file details object, so a
- * runtime view (see `getRuntimeView`) gets an index of its own.
+ * lazily, once per phase 3 run and once per phase 4 pass. Only a lookup by name
+ * consults it, so traversals that never resolve a name (e.g. `import * as` of a
+ * module with no reexports) never pay for building it. It is keyed on the file
+ * details object, so a runtime view (see `getCachedRuntimeView`) gets an index
+ * of its own.
  */
-type NameIndex = Map<AnalyzedCodeFileDetails, Map<string, Reachable[]>>;
+export type NameIndex = Map<AnalyzedCodeFileDetails, Map<string, Reachable[]>>;
+
+/** Each file's runtime view, which the traversals of an `import()` read */
+export type RuntimeViews = Map<
+  AnalyzedCodeFileDetails,
+  AnalyzedCodeFileDetails
+>;
 
 /**
  * What every traversal of one phase 3 run shares. The name index and the
@@ -276,8 +283,7 @@ type NameIndex = Map<AnalyzedCodeFileDetails, Map<string, Reachable[]>>;
 type Run = {
   analyzedPackageInfo: AnalyzedPackageInfo;
   nameIndex: NameIndex;
-  /** Each file's runtime view, which the traversals of an `import()` read */
-  runtimeViews: Map<AnalyzedCodeFileDetails, AnalyzedCodeFileDetails>;
+  runtimeViews: RuntimeViews;
 };
 
 /**
@@ -374,10 +380,22 @@ function getCodeFileDetails(
   if (ctx.origin.importEntry.type !== 'dynamicImport') {
     return fileDetails;
   }
-  let runtimeView = ctx.runtimeViews.get(fileDetails);
+  return getCachedRuntimeView(ctx.runtimeViews, filePath, fileDetails);
+}
+
+/**
+ * A file's runtime view (see `getRuntimeView`), made once per run, so that the
+ * name index, which is keyed on the file details object, finds it again
+ */
+export function getCachedRuntimeView(
+  runtimeViews: RuntimeViews,
+  filePath: string,
+  fileDetails: AnalyzedCodeFileDetails
+) {
+  let runtimeView = runtimeViews.get(fileDetails);
   if (!runtimeView) {
     runtimeView = getRuntimeView(filePath, fileDetails);
-    ctx.runtimeViews.set(fileDetails, runtimeView);
+    runtimeViews.set(fileDetails, runtimeView);
   }
   return runtimeView;
 }
@@ -392,7 +410,7 @@ function getCodeFileDetails(
  * function into a declaration file, so there the flags can't tell a value
  * from a type.
  */
-export function getRuntimeView(
+function getRuntimeView(
   filePath: string,
   fileDetails: AnalyzedCodeFileDetails
 ): AnalyzedCodeFileDetails {
@@ -416,12 +434,12 @@ export function getRuntimeView(
  * name. The list holds the file's own exports of the name, a value and a type
  * at most, with the value first, or else the one re-export of it.
  */
-function lookupName(
-  ctx: Context,
+export function lookupName(
+  nameIndex: NameIndex,
   fileDetails: AnalyzedCodeFileDetails,
   name: string
 ): Reachable[] | undefined {
-  let names = ctx.nameIndex.get(fileDetails);
+  let names = nameIndex.get(fileDetails);
   if (!names) {
     names = new Map();
     // A module's own exports take precedence over what it reexports, and a
@@ -452,7 +470,7 @@ function lookupName(
         names.set(entry.exportName, [entry]);
       }
     }
-    ctx.nameIndex.set(fileDetails, names);
+    nameIndex.set(fileDetails, names);
   }
   return names.get(name);
 }
@@ -592,7 +610,7 @@ function searchName(
   visited.add(visitKey);
   const fileDetails = getCodeFileDetails(ctx, currentFile);
 
-  const hits = lookupName(ctx, fileDetails, name);
+  const hits = lookupName(ctx.nameIndex, fileDetails, name);
   if (hits) {
     const [hit] = hits;
     switch (hit.type) {
