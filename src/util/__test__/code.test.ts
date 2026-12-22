@@ -1,6 +1,12 @@
+import { sep } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { getDeclarationPathFor, getImplementationPathsFor } from '../code.js';
+import {
+  findWrittenModuleFile,
+  getDeclarationPathFor,
+  getImplementationPathsFor,
+} from '../code.js';
 
 describe('getImplementationPathsFor', () => {
   it.each([
@@ -22,5 +28,14 @@ describe('getImplementationPathsFor', () => {
         implementation
       );
     }
+  });
+});
+
+describe('findWrittenModuleFile', () => {
+  // A path that ends in a separator names a folder, never a file
+  it('names no file for a path that ends in a separator', () => {
+    expect(findWrittenModuleFile(`src${sep}lib${sep}`, () => true)).toBe(
+      undefined
+    );
   });
 });

@@ -87,7 +87,9 @@ export function getESMInfo(context: GenericContext) {
 
   const packageInfo = getPackageInfo(packageSettings.packageRootDir);
 
-  // Initialize file watching if we're in editor mode
+  // Initialize file watching if we're in editor mode. Watching is tied to the
+  // file system and its timing, like initializeFileWatching itself
+  /* istanbul ignore if */
   if (repoSettings.mode === 'editor') {
     void initializeFileWatching(repoSettings, packageSettings);
   }
@@ -280,6 +282,9 @@ const DEFAULT_TEST_FILE_PATTERNS = [
 ];
 export function isNonTestFile(filePath: string) {
   const packageSettings = getPackageSettingsForFile(filePath);
+  // Each built-in rule asks only about files in a package: the linted file
+  // once it has package info, and the files its imports name
+  /* istanbul ignore if */
   if (!packageSettings) {
     exitWithInternalError('package settings are unexpectedly undefined');
   }

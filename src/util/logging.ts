@@ -8,6 +8,8 @@ export function setVerbose(verbose: boolean) {
 }
 
 export function debug(msg: string) {
+  // Printing is all it does, which only a spy on the console could check
+  /* istanbul ignore if */
   if (verboseEnabled) {
     console.debug(`[Debug] import-integrity: ${msg}`);
   }

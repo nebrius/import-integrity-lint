@@ -30,19 +30,20 @@ class InternalError extends Error {
   }
 }
 
-/* istanbul ignore next */
 export function exitWithError(message: string): never {
   console.error(message);
   process.exit(1);
 }
 
-/* istanbul ignore next */
+// What a caught value says, for a message. A thrown value need not be an Error
+export function describeError(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function exitWithException(error: unknown): never {
+  console.error(describeError(error));
   if (error instanceof Error) {
-    console.error(error.message);
     console.error(error.stack);
-  } else {
-    console.error(String(error));
   }
   process.exit(1);
 }

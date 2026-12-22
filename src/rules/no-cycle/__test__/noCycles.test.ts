@@ -28,6 +28,11 @@ const SIDE_EFFECT_FILE_A = join(SIMPLE_SIDE_EFFECT_PACKAGE_DIR, 'a.ts');
 //
 // All six edges should be flagged on the file they originate from, regardless
 // of which file is linted first.
+// A cycle through ten files, c0 to c9 and back, longer than the reported path
+// shows. c5 also imports leaf.ts, outside the cycle
+const LONG_PACKAGE_DIR = join(PROJECT_ROOT, 'long');
+const LONG_FILE_C0 = join(LONG_PACKAGE_DIR, 'c0.ts');
+
 const OVERLAPPING_PACKAGE_DIR = join(PROJECT_ROOT, 'overlapping');
 const OVERLAPPING_FILE_A = join(OVERLAPPING_PACKAGE_DIR, 'a.ts');
 const OVERLAPPING_FILE_B = join(OVERLAPPING_PACKAGE_DIR, 'b.ts');
@@ -280,6 +285,37 @@ console.log(a);
       settings: {
         'import-integrity': {
           packageRootDir: OVERLAPPING_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+  ],
+});
+
+// The rule reads no types, and this fixture's files would take the project
+// service past the files it allows outside a project
+new RuleTester().run('no-cycle through a long cycle', noCycle, {
+  valid: [],
+  invalid: [
+    // A long cycle's path keeps its first and last files and counts the ones
+    // between. Two imports of one file in the cycle are one report, and an
+    // import of a file outside the cycle is none
+    {
+      code: `import { c1 } from './c1';\nimport * as again from './c1';\nimport { leaf } from './leaf';\n\nexport const c0 = () => [c1, again, leaf];\n`,
+      filename: LONG_FILE_C0,
+      errors: [
+        {
+          messageId: 'noCycles',
+          line: 1,
+          data: {
+            cyclePath:
+              'c0.ts → c1.ts → c2.ts → c3.ts → ... 3 more files ... → c7.ts → c8.ts → c9.ts → c0.ts',
+          },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: LONG_PACKAGE_DIR,
           mode: 'fix',
         },
       },

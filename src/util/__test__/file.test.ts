@@ -2,18 +2,28 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   _testOnlyResetFiles,
   convertToUnixishPath,
   findConfigFileIn,
+  getDependenciesFromPackageJson,
   getFiles,
   getMonorepoPackages,
   getRelativePathFromRoot,
   isDefaultIgnoredPath,
   isFileIgnored,
   isListedDependency,
+  resolveModulePathOnDisk,
   splitPathIntoSegments,
   toAbsoluteAliasTarget,
   toDotRelativePath,
@@ -520,4 +530,34 @@ it('Returns the root as a single package when the root has no workspaces config'
   expect(result[0].configFilePath).toBe(
     join(fixtureDir, 'import-integrity.config.json')
   );
+});
+
+describe('Files written for one test', () => {
+  let tempDir: string;
+  beforeAll(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'import-integrity-test-'));
+  });
+  afterAll(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  // A module path that names a folder with no index file still names the
+  // folder, since it exists
+  it('Resolves a module path on disk to a folder it names', () => {
+    const folder = join(tempDir, 'empty-folder');
+    mkdirSync(folder);
+    expect(resolveModulePathOnDisk(folder)).toBe(folder);
+  });
+
+  it('Warns about a package.json that is not valid JSON, and reads no dependencies from it', () => {
+    const packageJsonPath = join(tempDir, 'package.json');
+    writeFileSync(packageJsonPath, '{ "dependencies": ');
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(getDependenciesFromPackageJson(packageJsonPath)).toEqual([]);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy.mock.calls[0][0]).toContain(
+      `Failed to parse ${packageJsonPath}`
+    );
+    warnSpy.mockRestore();
+  });
 });

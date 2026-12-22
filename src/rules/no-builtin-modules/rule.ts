@@ -12,7 +12,9 @@ const schema = z
     allow: z.union([providerSchema, z.array(providerSchema)]).optional(),
   })
   .optional();
-type Options = z.infer<typeof schema>;
+// The rule reads its options as RuleCreator gives them, with the defaults
+// applied, so they are always there
+type Options = NonNullable<z.infer<typeof schema>>;
 
 export const noBuiltinModules = createRule<[Options], 'noBuiltinModules'>({
   name: 'no-builtin-modules',
@@ -29,24 +31,22 @@ export const noBuiltinModules = createRule<[Options], 'noBuiltinModules'>({
     },
     defaultOptions: [{}],
   },
-  create(context) {
+  create(context, [options]) {
     const esmInfo = getESMInfo(context);
     const report = createReporter(context);
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }
 
-    const { allow = [] } = context.options[0] ?? {};
+    const { allow = [] } = options;
     const allowedProviders = typeof allow === 'string' ? [allow] : allow;
 
     for (const importEntry of [

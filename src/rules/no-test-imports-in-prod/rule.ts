@@ -45,6 +45,8 @@ const testOnlyReachIndexes = new WeakMap<
 
 function getTestOnlyReachIndex(packageInfo: AnalyzedPackageInfo) {
   const cached = testOnlyReachIndexes.get(packageInfo);
+  // A hit returns the index a miss would build, so no test can tell them apart
+  /* istanbul ignore if */
   if (cached) {
     return cached;
   }
@@ -111,7 +113,6 @@ export const noTestImportsInProd = createRule({
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }

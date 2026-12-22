@@ -382,6 +382,11 @@ const EXPECTED_PKG2 = {
   [PKG2_PACKAGE_JSON]: EXPECTED_OTHER_FILE,
 };
 
+// A sync reads a modified code file again only when it changed after the
+// file's last read, which can fall in the same millisecond as the change
+// given here, so a modification is given a time after any read
+const afterAnyRead = () => Date.now() + 1000;
+
 afterEach(() => {
   for (const path of [FILE_TS_NEW_PKG1, FILE_TS_NEW_PKG2, FILE_JSON_NEW]) {
     if (existsSync(path)) {
@@ -648,7 +653,9 @@ it('Updates packageOne package cache in bulk for a code file', () => {
     packageRootDir: packageOneSettings.packageRootDir,
     changes: {
       added: [],
-      modified: [{ filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: Date.now() }],
+      modified: [
+        { filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: afterAnyRead() },
+      ],
       deleted: [],
     },
     packageJsons: [],
@@ -671,7 +678,9 @@ it('Updates packageOne package cache in bulk for a code file', () => {
     packageRootDir: packageOneSettings.packageRootDir,
     changes: {
       added: [],
-      modified: [{ filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: Date.now() }],
+      modified: [
+        { filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: afterAnyRead() },
+      ],
       deleted: [],
     },
     packageJsons: [],
@@ -1075,7 +1084,7 @@ describe('A file that becomes an entry point', () => {
         changes: {
           ...changes,
           [change]: [
-            { filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: Date.now() + 1000 },
+            { filePath: FILE_TS_NEW_PKG1, latestUpdatedAt: afterAnyRead() },
           ],
         },
         packageJsons: [],

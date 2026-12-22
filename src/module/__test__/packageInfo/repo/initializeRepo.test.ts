@@ -457,28 +457,35 @@ it('Dynamic entry point: cross-package singleImport lights up only the matching 
 // `ParsedPackageSettings` with a static `.` → `./a.ts` entry AND a dynamic
 // `./*` → `./*.ts` entry. `a.ts` matches both, producing the throw.
 
-it('Ambiguous static + dynamic entry points throw during package initialization', () => {
-  const settings: ParsedPackageSettings = {
+// Package F's settings, with the entry points each test gives
+function packageFSettings(
+  entryPoints: ParsedPackageSettings['entryPoints']
+): ParsedPackageSettings {
+  return {
     repoRootDir: MONOREPO_DIR,
     packageRootDir: PACKAGE_F_DIR,
     packageName: '@test/package-f',
     wildcardAliases: {},
     subpathImports: { exact: {}, wildcard: [] },
     fixedAliases: {},
-    entryPoints: [
-      { type: 'static', subPath: '.', filePath: './a.ts' },
-      {
-        type: 'dynamic',
-        subPathPattern: './*',
-        filePattern: /^\.\/(.*)\.ts$/,
-      },
-    ],
+    entryPoints,
     externallyImported: [],
     ignorePatterns: [],
     ignoreOverridePatterns: [],
     defaultIgnoreOverrides: [],
     testFilePatterns: [],
   };
+}
+
+it('Ambiguous static + dynamic entry points throw during package initialization', () => {
+  const settings = packageFSettings([
+    { type: 'static', subPath: '.', filePath: './a.ts' },
+    {
+      type: 'dynamic',
+      subPathPattern: './*',
+      filePattern: /^\.\/(.*)\.ts$/,
+    },
+  ]);
 
   expect(() => initializePackage(settings)).toThrow(
     /Multiple entry points matched for file ".*a\.ts"\. Entry points must not be ambiguous\./
@@ -490,35 +497,43 @@ it('Ambiguous dynamic + dynamic entry points throw during package initialization
   // subpath prefixes they use (`./*` vs. `./alt/*`), the underlying file
   // pattern collides on `a.ts`, so the factory must throw before settling on
   // a specifier.
-  const settings: ParsedPackageSettings = {
-    repoRootDir: MONOREPO_DIR,
-    packageRootDir: PACKAGE_F_DIR,
-    packageName: '@test/package-f',
-    wildcardAliases: {},
-    subpathImports: { exact: {}, wildcard: [] },
-    fixedAliases: {},
-    entryPoints: [
-      {
-        type: 'dynamic',
-        subPathPattern: './*',
-        filePattern: /^\.\/(.*)\.ts$/,
-      },
-      {
-        type: 'dynamic',
-        subPathPattern: './alt/*',
-        filePattern: /^\.\/(.*)\.ts$/,
-      },
-    ],
-    externallyImported: [],
-    ignorePatterns: [],
-    ignoreOverridePatterns: [],
-    defaultIgnoreOverrides: [],
-    testFilePatterns: [],
-  };
+  const settings = packageFSettings([
+    {
+      type: 'dynamic',
+      subPathPattern: './*',
+      filePattern: /^\.\/(.*)\.ts$/,
+    },
+    {
+      type: 'dynamic',
+      subPathPattern: './alt/*',
+      filePattern: /^\.\/(.*)\.ts$/,
+    },
+  ]);
 
   expect(() => initializePackage(settings)).toThrow(
     /Multiple entry points matched for file ".*\.ts"\. Entry points must not be ambiguous\./
   );
+});
+
+it('Dynamic entry point: a file the pattern does not match is no entry point', () => {
+  initializePackage(
+    packageFSettings([
+      {
+        type: 'dynamic',
+        subPathPattern: './*',
+        filePattern: /^\.\/(a)\.ts$/,
+      },
+    ])
+  );
+  const pkgFInfo = getPackageInfo(PACKAGE_F_DIR);
+  const specifierOf = (filePath: string) => {
+    const fileDetails = pkgFInfo.files.get(filePath);
+    return fileDetails?.fileType === 'code'
+      ? fileDetails.entryPointSpecifier
+      : 'not code';
+  };
+  expect(specifierOf(FILE_F_A)).toBe('@test/package-f/a');
+  expect(specifierOf(FILE_F_B)).toBeUndefined();
 });
 
 // ─── Package discovered after initialization ────────────────────────────────

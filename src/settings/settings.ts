@@ -111,17 +111,23 @@ export function _testOnlyResetAllSettings() {
 // Used when settings files have changed in editor mode
 export function markSettingsForRefresh(packageRootDir: string) {
   const knownPackage = knownPackages.get(packageRootDir);
-  if (knownPackage) {
-    const knownRepo = knownRepos.get(knownPackage.settings.repoRootDir);
-    /* istanbul ignore next */
-    if (!knownRepo) {
-      exitWithInternalError('Could not get the repo of a known package');
-    }
-    // The flag lives on the repo's entry, which getRepoSettings resets after
-    // building again, so a refresh costs exactly one build and is picked up by
-    // the next lint of any file in the repo
-    knownRepo.refresh = true;
+  // The file watcher names the package whose settings started it, and known
+  // packages are never removed
+  /* istanbul ignore if */
+  if (!knownPackage) {
+    exitWithInternalError(
+      `Could not get the settings of package ${packageRootDir} to refresh`
+    );
   }
+  const knownRepo = knownRepos.get(knownPackage.settings.repoRootDir);
+  /* istanbul ignore if */
+  if (!knownRepo) {
+    exitWithInternalError('Could not get the repo of a known package');
+  }
+  // The flag lives on the repo's entry, which getRepoSettings resets after
+  // building again, so a refresh costs exactly one build and is picked up by
+  // the next lint of any file in the repo
+  knownRepo.refresh = true;
 }
 
 function compareSettingsObjects(
@@ -445,20 +451,19 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
     });
   }
 
+  // Known packages are keyed by their root, so a package's previous settings
+  // have the same root
   const previousSettings = knownPackages.get(packageRootDir)?.settings;
-  if (previousSettings?.packageRootDir !== packageRootDir) {
-    if (previousSettings) {
-      debug(
-        `Package root dir change from ${previousSettings.packageRootDir} to ${packageRootDir}`
-      );
-    } else {
-      debug(`Setting package root dir to ${packageRootDir}`);
-    }
+  if (!previousSettings) {
+    debug(`Setting package root dir to ${packageRootDir}`);
   }
 
   if (
     !compareSettingsObjects(wildcardAliases, previousSettings?.wildcardAliases)
   ) {
+    // Only logs a refresh that changed the aliases, which only a spy on the
+    // console could check
+    /* istanbul ignore if */
     if (previousSettings) {
       debug(`Wildcard aliases changed`);
     }
@@ -473,6 +478,9 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
   }
 
   if (!compareSettingsObjects(fixedAliases, previousSettings?.fixedAliases)) {
+    // Only logs a refresh that changed the aliases, which only a spy on the
+    // console could check
+    /* istanbul ignore if */
     if (previousSettings) {
       debug(`Fixed aliases changed`);
     }

@@ -1301,6 +1301,18 @@ describe('getFileChange', () => {
       expected: 'statements',
     },
     {
+      name: 'a changed namespace import',
+      previous: read(`import * as a from './a';`),
+      updated: read(`import * as a from './b';`),
+      expected: 'statements',
+    },
+    {
+      name: 'a changed import()',
+      previous: read(`void import('./a');`),
+      updated: read(`void import('./b');`),
+      expected: 'statements',
+    },
+    {
       name: 'an added export',
       previous: CODE,
       updated: read(`import { a1 } from './a';\nexport const x = 1;`),

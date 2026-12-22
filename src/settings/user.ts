@@ -10,7 +10,7 @@ import { parse, type ParseError, printParseErrorCode } from 'jsonc-parser';
 import { z } from 'zod';
 
 import type { GenericContext } from '../types/context.js';
-import { exitWithError } from '../util/error.js';
+import { describeError, exitWithError } from '../util/error.js';
 import { findConfigFileIn, trimTrailingPathSeparator } from '../util/files.js';
 import { debug, setVerbose, warn } from '../util/logging.js';
 
@@ -95,7 +95,7 @@ function findWorkspaceRoot(packageRootDir: string) {
     // this project. The lookup only serves an optional base config, so linting
     // continues without one. @manypkg's errors don't name the file it read
     warn(
-      `Could not find the workspace root of package ${packageRootDir} while looking for import-integrity.base.json(c), so no base config is applied. A workspace or package manager file in that directory or a directory above it could not be read: ${e instanceof Error ? e.message : String(e)}`
+      `Could not find the workspace root of package ${packageRootDir} while looking for import-integrity.base.json(c), so no base config is applied. A workspace or package manager file in that directory or a directory above it could not be read: ${describeError(e)}`
     );
     return undefined;
   }

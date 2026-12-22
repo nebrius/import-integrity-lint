@@ -124,6 +124,11 @@ const EXPECTED = {
   [FILE_B]: EXPECTED_FILE_B,
 };
 
+// A sync reads a modified code file again only when it changed after the
+// file's last read, which can fall in the same millisecond as the change
+// given here, so a modification is given a time after any read
+const afterAnyRead = () => Date.now() + 1000;
+
 afterEach(() => {
   if (existsSync(FILE_TS_NEW)) {
     unlinkSync(FILE_TS_NEW);
@@ -330,7 +335,7 @@ it('Updates package cache in bulk for a code file', () => {
       modified: [
         {
           filePath: FILE_TS_NEW,
-          latestUpdatedAt: Date.now(),
+          latestUpdatedAt: afterAnyRead(),
         },
       ],
       deleted: [],
@@ -369,7 +374,7 @@ it('Updates package cache in bulk for a code file', () => {
       modified: [
         {
           filePath: FILE_TS_NEW,
-          latestUpdatedAt: Date.now(),
+          latestUpdatedAt: afterAnyRead(),
         },
       ],
       deleted: [],
@@ -736,6 +741,77 @@ it('Gives a declaration the externally imported flag its JavaScript file gains i
   _testOnlyResetPackageInfo();
 });
 
+// The editor's text wins over a change on disk it read after: the sync skips a
+// file whose last read is newer than the change
+it('Keeps the editor read of a file over an older change on disk', () => {
+  initializePackage(packageSettings);
+  updateCacheForFile({
+    filePath: FILE_A,
+    fileContents: `export type One = string;\nexport const fromEditor = 1;`,
+    packageSettings,
+  });
+  expect(
+    updateCacheFromFileSystem({
+      repoRootDir: packageSettings.repoRootDir,
+      packageRootDir: packageSettings.packageRootDir,
+      changes: {
+        added: [],
+        modified: [{ filePath: FILE_A, latestUpdatedAt: Date.now() - 1000 }],
+        deleted: [],
+      },
+      packageJsons: [],
+      packageSettings,
+      operationStart: Date.now(),
+    })
+  ).toBe(false);
+  expect(
+    getCodeFile(FILE_A).exports.map(({ exportName }) => exportName)
+  ).toEqual(['One', 'fromEditor']);
+});
+
+// A deleted file the cache never recorded, such as one created after the
+// package was read and deleted before anything read it, changes nothing
+it('Ignores the deletion of a file it never recorded', () => {
+  initializePackage(packageSettings);
+  expect(
+    updateCacheFromFileSystem({
+      repoRootDir: packageSettings.repoRootDir,
+      packageRootDir: packageSettings.packageRootDir,
+      changes: {
+        added: [],
+        modified: [],
+        deleted: [join(TEST_PACKAGE_DIR, 'never-recorded.ts')],
+      },
+      packageJsons: [],
+      packageSettings,
+      operationStart: Date.now(),
+    })
+  ).toBe(false);
+});
+
+it('Ends the process when a file it lists is gone by the time it reads it', () => {
+  initializePackage(packageSettings);
+  expect(() =>
+    updateCacheFromFileSystem({
+      repoRootDir: packageSettings.repoRootDir,
+      packageRootDir: packageSettings.packageRootDir,
+      changes: {
+        added: [
+          {
+            filePath: join(TEST_PACKAGE_DIR, 'gone.ts'),
+            latestUpdatedAt: Date.now(),
+          },
+        ],
+        modified: [],
+        deleted: [],
+      },
+      packageJsons: [],
+      packageSettings,
+      operationStart: Date.now(),
+    })
+  ).toThrow(/ENOENT.*gone\.ts/);
+});
+
 // A first entry changes what the path resolves to, so it is a change. Reading
 // the same unparseable contents again changes nothing
 it('Records a new file in the editor that the parser rejects', () => {
@@ -947,7 +1023,7 @@ it('Parses a file that failed to parse once it changes on disk', () => {
         })),
         modified: (changes.modified ?? []).map((filePath) => ({
           filePath,
-          latestUpdatedAt: Date.now(),
+          latestUpdatedAt: afterAnyRead(),
         })),
         deleted: [],
       },

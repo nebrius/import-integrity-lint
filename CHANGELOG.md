@@ -15,6 +15,7 @@
   - For custom rules, the data `getESMInfo` returns for such a declaration has its JavaScript file's `entryPointSpecifier` and `isExternallyImported`, and so do `isEntryPoint` and `isExternallyImported` on its exports and re-exports. Their `externallyImportedBy` holds the other packages' imports
 - Fixed `no-unused-package-exports` reporting an export that another package uses through a re-export, such as `x` in `one` when `two` has `export { x } from 'one'` and `three` imports `x` from `two`. An import now reaches an export through re-exports in any package, as it does inside a package, so projects may see fewer reports. A re-export alone still isn't a use, except in a file a framework imports (`externallyImportedFiles`), such as a Next.js page with `export { default } from 'ui/page'`, which now counts
   - For custom rules, `externallyImportedBy` now lists the uses that reach an entry through re-exports, and re-exports in externally imported files
+- Fixed a path that contains both `/` and `\`, such as a file whose name holds a `\` on Linux, being reported as an internal error that asks for a bug report. It still ends the lint run, now with a message that says how to fix it
 
 ## 3.1.0 (2026-12-20)
 

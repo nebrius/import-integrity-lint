@@ -2632,3 +2632,46 @@ describe('What an `import()` reaches', () => {
     expect(reachOf('target.ts')).toEqual(expected);
   });
 });
+
+describe('A name a file exports as a type and re-exports as a value', () => {
+  const DIR = join(import.meta.dirname, 'project', 'type-beside-reexport');
+
+  // TypeScript accepts the two together and resolves the value through the
+  // re-export, but a lookup by name keeps the file's own export over a
+  // re-export, so the plugin never follows it
+  it('reaches the own type export, and not the re-export', () => {
+    const baseInfo: BasePackageInfo = {
+      files: new Map(),
+      packageName: 'type-beside-reexport',
+      packageRootDir: DIR,
+      subpathImports: { exact: {}, wildcard: [] },
+      fixedAliases: {},
+      wildcardAliases: {},
+      availableThirdPartyDependencies: new Map(),
+    };
+    for (const [file, fileContents] of Object.entries({
+      'consumer.ts': `import { U } from './target';\nconsole.log(U);`,
+      'target.ts': `export type U = 1;\nexport { U } from './impl';`,
+      'impl.ts': `export const U = 1;`,
+    })) {
+      setFileDetails(
+        {
+          filePath: join(DIR, file),
+          fileContents,
+          getEntryPointSpecifier: () => undefined,
+          isExternallyImportedCheck: () => false,
+        },
+        baseInfo
+      );
+    }
+    const info = computeAnalyzedInfo(computeResolvedInfo(baseInfo));
+    const target = info.files.get(join(DIR, 'target.ts'));
+    const impl = info.files.get(join(DIR, 'impl.ts'));
+    if (target?.fileType !== 'code' || impl?.fileType !== 'code') {
+      throw new Error('Both files should be code files');
+    }
+    expect(target.exports[0].importedBy).toHaveLength(1);
+    expect(target.singleReexports[0].importedBy).toEqual([]);
+    expect(impl.exports[0].importedBy).toEqual([]);
+  });
+});

@@ -56,37 +56,27 @@ function getGetEntryPointSpecifier({
       convertToUnixishPath(getRelativePathFromRoot(packageRootDir, filePath));
     let entryPointSpecifier: string | undefined;
     for (const entryPoint of entryPoints) {
+      let subPath: string | undefined;
       if (entryPoint.type === 'dynamic') {
         // First we run the regex to see if it matches. If it does match, then
-        // the wildcard pattern is the lone matched group
+        // the wildcard pattern is the lone matched group, which replaces the
+        // wildcard in the subpath pattern
         const filePatternMatch = entryPoint.filePattern.exec(relativePath);
-        if (!filePatternMatch) {
-          continue;
+        if (filePatternMatch) {
+          subPath = entryPoint.subPathPattern.replace('*', filePatternMatch[1]);
         }
-
-        if (entryPointSpecifier) {
-          exitWithError(
-            `Multiple entry points matched for file "${filePath}". Entry points must not be ambiguous.`
-          );
-        }
-
-        // Now we replace the wildcard pattern with the matched group from the
-        // file pattern. Technically speaking
-        const subPath = entryPoint.subPathPattern.replace(
-          '*',
-          filePatternMatch[1]
-        );
-        entryPointSpecifier = `${packageName}${subPath.slice(1)}`;
-      } else {
-        if (entryPoint.filePath === relativePath) {
-          if (entryPointSpecifier) {
-            exitWithError(
-              `Multiple entry points matched for file "${filePath}". Entry points must not be ambiguous.`
-            );
-          }
-          entryPointSpecifier = `${packageName}${entryPoint.subPath.slice(1)}`;
-        }
+      } else if (entryPoint.filePath === relativePath) {
+        subPath = entryPoint.subPath;
       }
+      if (subPath === undefined) {
+        continue;
+      }
+      if (entryPointSpecifier) {
+        exitWithError(
+          `Multiple entry points matched for file "${filePath}". Entry points must not be ambiguous.`
+        );
+      }
+      entryPointSpecifier = `${packageName}${subPath.slice(1)}`;
     }
     return entryPointSpecifier;
   };
@@ -388,6 +378,8 @@ export function updateCacheFromFileSystem({
       }
     }
   } catch (e) {
+    // A file deleted after the watcher listed it, as during a branch switch,
+    // fails to read and ends the process like any other failure
     exitWithException(e);
   }
   const baseEnd = performance.now();

@@ -197,6 +197,14 @@ describe('getWildcardAliasesContaining', () => {
     ).toEqual(['@icons/', 'icons/', '@/']);
   });
 
+  it('leaves out a target that is not a folder when the path does not start with it', () => {
+    expect(
+      getSymbols(join(ROOT, 'src', 'other', 'x.ts'), {
+        'icons/': join(ROOT, 'src', 'i'),
+      })
+    ).toEqual([]);
+  });
+
   it('returns nothing for a path under no target', () => {
     expect(getSymbols(join(ROOT, 'tests', 'x.ts'), { '@/': SRC_DIR })).toEqual(
       []

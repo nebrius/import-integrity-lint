@@ -22,13 +22,11 @@ export const noExternalBarrelReexports = createRule({
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }

@@ -1,0 +1,12 @@
+{
+  "name": "exports-fallthrough",
+  "exports": {
+    ".": {
+      "import": {
+        "worker": "./worker.mjs"
+      },
+      "default": "./index.js"
+    },
+    "./number": 5
+  }
+}

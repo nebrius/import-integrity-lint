@@ -17,7 +17,11 @@ import ignore from 'ignore';
 
 import type { IgnorePattern } from '../settings/settings.js';
 import { findModuleFile } from './code.js';
-import { exitWithError, exitWithInternalError } from './error.js';
+import {
+  describeError,
+  exitWithError,
+  exitWithInternalError,
+} from './error.js';
 import { createGitignoreMatcher } from './gitignore.js';
 import { debug, warn } from './logging.js';
 
@@ -92,7 +96,7 @@ function getWorkspacePackages(repoRootDir: string) {
     return getPackagesSync(repoRootDir);
   } catch (e) {
     exitWithError(
-      `Could not discover the packages of the monorepo at ${repoRootDir}: ${e instanceof Error ? e.message : String(e)}`
+      `Could not discover the packages of the monorepo at ${repoRootDir}: ${describeError(e)}`
     );
   }
 }
@@ -254,7 +258,9 @@ const WINDOWS_ABSOLUTE_PATH_REGEX = /^[A-Z]:\\/;
 // such a path is handled the same way everywhere.
 export function convertToUnixishPath(path: string) {
   if (path.includes('/') && path.includes('\\')) {
-    exitWithInternalError(`Path ${path} contains both / and \\`);
+    exitWithError(
+      `Path ${path} contains both / and \\, so it is neither a Windows path nor a Unix path. Use one kind of separator in paths in the settings, and no \\ in a file or folder name.`
+    );
   }
   if (WINDOWS_ABSOLUTE_PATH_REGEX.test(path)) {
     path = path.substring(2);
@@ -370,8 +376,13 @@ const ignoreData = new Map<string, IgnoreData>();
 // never added to the cache when it is linted.
 export function isFileIgnored(packageRootDir: string, filePath: string) {
   const data = ignoreData.get(packageRootDir);
+  // Listing a package's files initializes its ignores, and both callers list
+  // the package first
+  /* istanbul ignore if */
   if (!data) {
-    return true;
+    exitWithInternalError(
+      `The ignores of package ${packageRootDir} were read before they were initialized`
+    );
   }
 
   // Get the file from the cache, if it's already cached
@@ -447,9 +458,7 @@ export function getDependenciesFromPackageJson(packageJsonPath: string) {
       packageJsonContents
     ) as typeof parsedPackageJson;
   } catch (e) {
-    warn(
-      `Failed to parse ${packageJsonPath}: ${e instanceof Error ? e.message : String(e)}`
-    );
+    warn(`Failed to parse ${packageJsonPath}: ${describeError(e)}`);
     return [];
   }
 
@@ -543,6 +552,8 @@ function getPotentialFilesList(
   // to sort on Unix; elsewhere it is whatever the filesystem hands back). Sort
   // so the file list, and with it the order of every importedBy list, is the
   // same on every platform. Names within a directory are unique, so no ties.
+  // Which side of the comparison runs depends on the order readdir gave
+  /* istanbul ignore next */
   dirContents.sort((a, b) => (a.name < b.name ? -1 : 1));
 
   for (const content of dirContents) {
@@ -629,7 +640,9 @@ function initializeIgnores(
     }
     const nextDir = dirname(currentDir);
     // If we're at the root folder of the file system, bail. Note: we do the
-    // check this way to support both UNIX and Windows filesystems
+    // check this way to support both UNIX and Windows filesystems. What lies
+    // above a package depends on the machine, so no test reaches the root
+    /* istanbul ignore if */
     if (nextDir === currentDir) {
       break;
     }

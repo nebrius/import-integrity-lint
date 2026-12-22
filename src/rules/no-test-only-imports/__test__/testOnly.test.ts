@@ -24,6 +24,8 @@ const FILE_K = join(TEST_PACKAGE_DIR, 'k.ts');
 const FILE_KSTAR = join(TEST_PACKAGE_DIR, 'kstar.ts');
 const FILE_KNS = join(TEST_PACKAGE_DIR, 'kns.ts');
 const FILE_M = join(TEST_PACKAGE_DIR, 'm.ts');
+// A bare `export *`, through which only a test imports
+const FILE_BARE = join(TEST_PACKAGE_DIR, 'bare.ts');
 
 // The four barrel shapes from issue #48: production reaches each `*-impl`
 // export only through an entry-point barrel re-export or an `import * as`,
@@ -60,6 +62,17 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-test-only-imports', noTestOnlyImports, {
   valid: [
+    // An export nothing imports is no-unused-exports' concern
+    {
+      code: `export const neverImported = 10;\n`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `export const a1 = 10;
 export const a2 = 10;
@@ -228,6 +241,25 @@ export const a2 = 10;
   ],
 
   invalid: [
+    // A bare `export *` writes no name, so it is reported at its statement
+    {
+      code: readFileSync(FILE_BARE, 'utf8'),
+      filename: FILE_BARE,
+      errors: [
+        {
+          messageId: 'noTestOnlyImports',
+          data: { name: '<unnamed>' },
+          line: 1,
+          column: 1,
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     {
       code: `export const a1 = 10;
     export const a2 = 10;

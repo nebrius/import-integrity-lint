@@ -5,7 +5,11 @@ import type { JSONSchema4 } from '@typescript-eslint/utils/json-schema';
 import { z } from 'zod';
 
 import { escapeRegExp } from '../../util/code.js';
-import { exitWithError } from '../../util/error.js';
+import {
+  describeError,
+  exitWithError,
+  exitWithInternalError,
+} from '../../util/error.js';
 import { createReporter, createRule, getESMInfo, isTypeOnly } from '../util.js';
 
 const RULE_NAME = 'import-integrity/no-restricted-imports';
@@ -47,9 +51,14 @@ function countCaptureGroups(pattern: string | RegExp) {
   // The empty alternative makes the match always succeed, and the result then
   // has one entry per capture group plus the whole match. Flags are kept so
   // that sources only valid with u or v still compile
-  return (
-    (new RegExp(`${pattern.source}|`, pattern.flags).exec('')?.length ?? 1) - 1
-  );
+  const match = new RegExp(`${pattern.source}|`, pattern.flags).exec('');
+  /* istanbul ignore if */
+  if (!match) {
+    exitWithInternalError(
+      `The pattern ${String(pattern)} with an empty alternative matched nothing`
+    );
+  }
+  return match.length - 1;
 }
 
 // Parsing a pattern compiles the { regex } form, so every parsed pattern is a
@@ -82,7 +91,7 @@ const patternSchema = z
       } catch (e) {
         ctx.addIssue({
           code: 'custom',
-          message: `Invalid regular expression ${JSON.stringify(pattern)}: ${e instanceof Error ? e.message : String(e)}`,
+          message: `Invalid regular expression ${JSON.stringify(pattern)}: ${describeError(e)}`,
         });
         return z.NEVER;
       }
@@ -232,13 +241,11 @@ export const noRestrictedImports = createRule<
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }

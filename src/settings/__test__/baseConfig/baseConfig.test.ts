@@ -116,6 +116,20 @@ it("Doesn't apply a base config beside a package that is not in a workspace", ()
   expect(settings.testFilePatterns).toEqual([]);
 });
 
+// In monorepo mode, a root with no workspace configuration is analyzed as the
+// only package, and still has no workspace to share a base config across
+it("Doesn't apply a base config in monorepo mode when the root is not a workspace", () => {
+  const { allPackageSettings } = getAllPackageSettings({
+    filename: join(PLAIN_DIR, 'a.ts'),
+    settings: {
+      'import-integrity': { monorepoRootDir: PLAIN_DIR, mode: 'one-shot' },
+    },
+  });
+  expect(allPackageSettings).toHaveLength(1);
+  expect(allPackageSettings[0].packageRootDir).toBe(PLAIN_DIR);
+  expect(allPackageSettings[0].testFilePatterns).toEqual([]);
+});
+
 it('Warns and continues without a base config when the workspace root lookup fails', () => {
   // A malformed package.json beside a lockfile, which @manypkg's npm detection
   // reads and fails to parse. It's built in a temporary directory so the repo's

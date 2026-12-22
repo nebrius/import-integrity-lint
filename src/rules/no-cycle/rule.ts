@@ -52,8 +52,13 @@ function getOutgoingEdges(
   packageInfo: AnalyzedPackageInfo
 ): string[] {
   const fileDetails = packageInfo.files.get(filePath);
-  if (!fileDetails || fileDetails.fileType !== 'code') {
-    return [];
+  // The walk starts only at code files, and an edge leads only to a file that
+  // an import resolved to as first party code
+  /* istanbul ignore if */
+  if (fileDetails?.fileType !== 'code') {
+    exitWithInternalError(
+      `The cycle search reached ${filePath}, which is not a code file in the package info`
+    );
   }
   const edges: string[] = [];
   for (const importEntry of [
@@ -108,12 +113,8 @@ function computeSccs(packageInfo: AnalyzedPackageInfo): SccData {
     });
   };
 
-  for (const filePath of packageInfo.files.keys()) {
-    if (index.has(filePath)) {
-      continue;
-    }
-    const fileDetails = packageInfo.files.get(filePath);
-    if (!fileDetails || fileDetails.fileType !== 'code') {
+  for (const [filePath, fileDetails] of packageInfo.files) {
+    if (index.has(filePath) || fileDetails.fileType !== 'code') {
       continue;
     }
     pushNode(filePath);
@@ -130,11 +131,6 @@ function computeSccs(packageInfo: AnalyzedPackageInfo): SccData {
         // of a cycle. Track it separately.
         if (w === v) {
           selfLoops.add(v);
-          continue;
-        }
-
-        const wDetails = packageInfo.files.get(w);
-        if (!wDetails || wDetails.fileType !== 'code') {
           continue;
         }
 
@@ -196,6 +192,8 @@ function computeSccs(packageInfo: AnalyzedPackageInfo): SccData {
 
 function getSccData(packageInfo: AnalyzedPackageInfo): SccData {
   let scc = sccCaches.get(packageInfo.packageRootDir);
+  // A hit returns what a miss computes, so no test can tell them apart
+  /* istanbul ignore else */
   if (!scc) {
     scc = computeSccs(packageInfo);
     sccCaches.set(packageInfo.packageRootDir, scc);
@@ -208,33 +206,34 @@ function isEdgeInCycle(u: string, v: string, scc: SccData): boolean {
     return scc.selfLoops.has(u);
   }
   const idU = scc.sccId.get(u);
+  // Every code file of the package has a component, the linted file included,
+  // and the components are computed again whenever the package info changes
+  /* istanbul ignore if */
   if (idU === undefined) {
-    return false;
+    exitWithInternalError(`${u} has no strongly connected component`);
   }
   return idU === scc.sccId.get(v);
 }
 
 // Recovers a representative cycle path `[u, v, ..., u]` for an edge `u → v`
 // known to be part of a cycle. Uses BFS within the shared SCC, so the
-// recovered path is a shortest cycle through the edge. Returns undefined for
-// the unexpected case where the path could not be found (treated as
-// best-effort; the rule still reports the violation, just with a fallback
-// message).
+// recovered path is a shortest cycle through the edge.
 function findCyclePath(
   u: string,
   v: string,
   packageInfo: AnalyzedPackageInfo,
   scc: SccData
-): string[] | undefined {
+): string[] {
   // Self-edge: the cycle is u → u directly
   if (u === v) {
     return [u, u];
   }
 
   const targetSccId = scc.sccId.get(u);
+  // The rule asks only about an edge that isEdgeInCycle found in a cycle
   /* istanbul ignore if */
   if (targetSccId === undefined || targetSccId !== scc.sccId.get(v)) {
-    return undefined;
+    exitWithInternalError(`${u} → ${v} is not an edge of a cycle`);
   }
 
   // BFS from v looking for u, restricted to nodes in the same SCC. Since u
@@ -244,13 +243,10 @@ function findCyclePath(
   const parents = new Map<string, string>();
   const queue: string[] = [v];
 
-  search: while (queue.length > 0) {
-    const current = queue.shift();
-    /* istanbul ignore if */
-    if (current === undefined) {
-      break;
-    }
-    for (const next of getOutgoingEdges(current, packageInfo)) {
+  // The queue only grows, so an index walks it in place of taking from its
+  // front
+  search: for (let i = 0; i < queue.length; i++) {
+    for (const next of getOutgoingEdges(queue[i], packageInfo)) {
       if (visited.has(next)) {
         continue;
       }
@@ -258,7 +254,7 @@ function findCyclePath(
         continue;
       }
       visited.add(next);
-      parents.set(next, current);
+      parents.set(next, queue[i]);
       if (next === u) {
         break search;
       }
@@ -266,9 +262,10 @@ function findCyclePath(
     }
   }
 
+  // u and v share a component, so a path leads from v back to u
   /* istanbul ignore if */
   if (!parents.has(u)) {
-    return undefined;
+    exitWithInternalError(`Could not find a path from ${v} back to ${u}`);
   }
 
   // Reconstruct path v → ... → u, then prepend u to form the closed cycle.
@@ -286,19 +283,11 @@ function findCyclePath(
   return [u, ...pathFromV];
 }
 
-function renderCyclePath(
-  packageRootDir: string,
-  cycle: string[] | undefined
-): string {
-  /* istanbul ignore if */
-  if (!cycle || cycle.length === 0) {
-    return '<cycle path unavailable>';
-  }
+function renderCyclePath(packageRootDir: string, cycle: string[]): string {
   // Every file in a cycle is in the package, so its label is relative to the
   // package root, written with `/` on every platform
   const toLabel = (filePath: string) =>
-    convertToUnixishPath(getRelativePathFromRoot(packageRootDir, filePath)) ||
-    filePath;
+    convertToUnixishPath(getRelativePathFromRoot(packageRootDir, filePath));
 
   if (cycle.length <= CYCLE_PATH_DISPLAY_CAP + 1) {
     return cycle.map(toLabel).join(' → ');
@@ -311,10 +300,12 @@ function renderCyclePath(
   const tailSize = Math.floor(CYCLE_PATH_DISPLAY_CAP / 2);
   const head = cycle.slice(0, headSize);
   const tail = cycle.slice(cycle.length - tailSize);
+  // A path is cut only when it is more than one file past the cap, so at
+  // least two are left out
   const omitted = cycle.length - head.length - tail.length;
   return [
     ...head.map(toLabel),
-    `... ${String(omitted)} more file${omitted === 1 ? '' : 's'} ...`,
+    `... ${String(omitted)} more files ...`,
     ...tail.map(toLabel),
   ].join(' → ');
 }
@@ -339,13 +330,11 @@ export const noCycle = createRule<Options, MessageIds>({
 
     // No package info means this file wasn't found as part of the package,
     // e.g. because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo, packageInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }

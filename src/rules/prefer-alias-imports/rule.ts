@@ -16,6 +16,7 @@ import {
   getTextForRange,
   isRelativeSpecifier,
 } from '../../util/code.js';
+import { exitWithInternalError } from '../../util/error.js';
 import {
   convertToUnixishPath,
   splitPathIntoSegments,
@@ -32,7 +33,9 @@ const schema = z
     minSharedPathDepth: z.number().int().min(0).optional(),
   })
   .optional();
-type Options = z.infer<typeof schema>;
+// The rule reads its options as RuleCreator gives them, with the defaults
+// applied, so they are always there
+type Options = NonNullable<z.infer<typeof schema>>;
 
 // Whether a table has no keys, found without listing them
 function isEmpty(table: Record<string, unknown>) {
@@ -139,8 +142,11 @@ function spellThrough(
 }
 
 function getAliasInternalPathSegments(absolutePath: string, aliasPath: string) {
+  // Asked only of the linted file and an import's file, with an alias that
+  // contains both
+  /* istanbul ignore if */
   if (!absolutePath.startsWith(aliasPath)) {
-    return;
+    exitWithInternalError(`${absolutePath} is not inside ${aliasPath}`);
   }
 
   return splitPathIntoSegments(absolutePath.slice(aliasPath.length));
@@ -153,10 +159,6 @@ function getSharedPathDepth(
 ) {
   const sourceSegments = getAliasInternalPathSegments(sourcePath, aliasPath);
   const targetSegments = getAliasInternalPathSegments(targetPath, aliasPath);
-
-  if (!sourceSegments || !targetSegments) {
-    return;
-  }
 
   let sharedPathDepth = 0;
   while (
@@ -191,17 +193,15 @@ export const preferAliasImports = createRule<
     },
     defaultOptions: [{ mode: MODE_DEFAULT }],
   },
-  create(context) {
+  create(context, [options]) {
     const esmInfo = getESMInfo(context);
     const report = createReporter(context);
 
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo, packageInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }
@@ -224,7 +224,7 @@ export const preferAliasImports = createRule<
     const {
       mode = MODE_DEFAULT,
       minSharedPathDepth = MIN_SHARED_PATH_DEPTH_DEFAULT,
-    } = context.options[0] ?? {};
+    } = options;
 
     // Pre-compute the current file's "home alias" for relative-if-local mode
     const homeAlias = getWildcardAliasesContaining(
@@ -248,9 +248,7 @@ export const preferAliasImports = createRule<
         resolvedModulePath,
         alias.path
       );
-      return (
-        sharedPathDepth !== undefined && sharedPathDepth >= minSharedPathDepth
-      );
+      return sharedPathDepth >= minSharedPathDepth;
     }
 
     // Whether a specifier this rule would write names the same file as the

@@ -553,7 +553,7 @@ const packageInfos = new Map<string, ReturnType<typeof computeResolvedInfo>>();
 beforeAll(() => {
   // Settings warn about the entries they don't follow, which the settings
   // tests check
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
   for (const name of new Set(ROWS.map((row) => row.package))) {
     const packageRootDir = join(PROJECT_DIR, name);
     const { packageSettings } = getAllPackageSettings({
@@ -574,7 +574,9 @@ beforeAll(() => {
       )
     );
   }
-  vi.restoreAllMocks();
+  // Only this spy, since restoring every mock would also undo the setup's
+  // shim that turns an exit into a throw
+  warnSpy.mockRestore();
 });
 
 function resolve({ package: name, from, specifier }: Row) {

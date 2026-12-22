@@ -1,4 +1,5 @@
 import type { AnalyzedPackageInfo } from '../../types/analyzed.js';
+import { exitWithInternalError } from '../../util/error.js';
 import { createReporter, createRule, getESMInfo } from '../util.js';
 
 /**
@@ -18,9 +19,13 @@ function hasNamedExport(
         return false;
       }
       const fileDetails = packageInfo.files.get(filePath);
+      // Both paths come from a statement that resolved to first party code,
+      // which names a code file, and a declaration only when it is code too
       /* istanbul ignore if */
       if (fileDetails?.fileType !== 'code') {
-        return false;
+        exitWithInternalError(
+          `${filePath} is not a code file in the package info, though a statement resolved to it as code`
+        );
       }
       return [
         ...fileDetails.exports,
@@ -53,13 +58,11 @@ export const noNamedAsDefault = createRule({
 
     // No package info means this file wasn't found as part of the package, e.g.
     // because it's ignored
-    /* istanbul ignore if */
     if (!esmInfo) {
       return {};
     }
 
     const { fileInfo, packageInfo } = esmInfo;
-    /* istanbul ignore if */
     if (fileInfo.fileType !== 'code') {
       return {};
     }

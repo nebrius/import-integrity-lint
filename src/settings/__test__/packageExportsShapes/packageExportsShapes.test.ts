@@ -1,14 +1,10 @@
 import { join } from 'node:path';
 
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { getPackageJsonSettings } from '../../package.js';
 
 const TEST_DIR = import.meta.dirname;
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 it('Reads a string as the target of "."', () => {
   expect(getPackageJsonSettings(join(TEST_DIR, 'string'))).toEqual({
@@ -43,6 +39,7 @@ it('Reads no entry points from an object that mixes subpaths and conditions', ()
   });
   expect(warnSpy).toHaveBeenCalledTimes(1);
   expect(warnSpy.mock.calls[0][0]).toContain('mixes subpaths and conditions');
+  warnSpy.mockRestore();
 });
 
 it('Reads nested conditions and arrays in subpaths, and leaves out null targets', () => {
@@ -64,4 +61,17 @@ it('Reads nested conditions and arrays in subpaths, and leaves out null targets'
   expect(warnSpy.mock.calls[0][0]).toContain('"./unknown"');
   expect(warnSpy.mock.calls[0][0]).toContain('"worker"');
   expect(warnSpy.mock.calls[1][0]).toContain('"./unknown-array"');
+  warnSpy.mockRestore();
+});
+
+it('Reads the next known condition when one gives no target, and leaves out a target that is not a path', () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(getPackageJsonSettings(join(TEST_DIR, 'fallthrough'))).toEqual({
+    packageName: 'exports-fallthrough',
+    subpathImports: { exact: {}, wildcard: [] },
+    exports: { '.': './index.js' },
+  });
+  expect(warnSpy).toHaveBeenCalledTimes(1);
+  expect(warnSpy.mock.calls[0][0]).toContain('"./number"');
+  warnSpy.mockRestore();
 });

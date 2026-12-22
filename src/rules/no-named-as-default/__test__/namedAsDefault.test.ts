@@ -33,6 +33,17 @@ import bDefault from './b';`,
         },
       },
     },
+    // A re-export of the default under a name b.ts doesn't export
+    {
+      code: `export { default as other } from './b';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
   ],
 
   invalid: [

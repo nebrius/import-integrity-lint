@@ -38,9 +38,6 @@ export function getTypeScriptSettings(
     ts.sys.fileExists.bind(ts.sys),
     'tsconfig.json'
   );
-  // Since we've got a tsconfig.json file for this repo, it's not actually
-  // possible to test this code path
-  /* istanbul ignore if */
   if (!configPath) {
     return {
       mapping: undefined,
@@ -124,13 +121,11 @@ function parseTsConfig(configPath: string): TypeScriptSettings {
 
   // Handle errors in reading the file
   if (config.error) {
-    // Technically there could be multiple errors in a chain, but we pretend as
-    // if there's only one, since users will have other, more detailed errors in
-    // their editor
-    const errorText =
-      typeof config.error.messageText === 'string'
-        ? config.error.messageText
-        : config.error.messageText.messageText;
+    // A chain of messages is joined into one line, as for the errors below
+    const errorText = ts.flattenDiagnosticMessageText(
+      config.error.messageText,
+      ' '
+    );
     warn(
       `Could not load TypeScript config from ${configPath}, skipping settings analysis:\n  ${errorText}`
     );
@@ -170,6 +165,9 @@ function parseTsConfig(configPath: string): TypeScriptSettings {
         `Could not follow tsconfig extends in ${configPath}, its own settings still apply:\n  ${errorText}`
       );
     } else if (isSyntaxErrorCode(code)) {
+      // TypeScript names the file of a syntax error, so the config's path
+      // only stands in
+      /* istanbul ignore next */
       const fileName = file?.fileName ?? configPath;
       if (!filesWithSyntaxErrors.has(fileName)) {
         filesWithSyntaxErrors.add(fileName);

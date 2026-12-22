@@ -83,3 +83,29 @@ it('Updates cache when a new file is added', () => {
     },
   });
 });
+
+// A package inside a monorepo, whose repo root is a folder above it, can be
+// left out of the analysis, so the warning says how
+it('Warns about a monorepo package with no analyzed code that it can be ignored', () => {
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  initializePackage({
+    repoRootDir: join(SINGLEREPO_DIR, '..'),
+    packageRootDir: SINGLEREPO_DIR,
+    packageName: 'test',
+    wildcardAliases: {},
+    subpathImports: { exact: {}, wildcard: [] },
+    fixedAliases: {},
+    entryPoints: [],
+    externallyImported: [],
+    ignorePatterns: [],
+    ignoreOverridePatterns: [],
+    defaultIgnoreOverrides: [],
+    testFilePatterns: [],
+  });
+  expect(warnSpy).toHaveBeenCalledTimes(1);
+  expect(warnSpy.mock.calls[0][0]).toContain(
+    `No code files in package ${SINGLEREPO_DIR} were analyzed`
+  );
+  expect(warnSpy.mock.calls[0][0]).toContain('add it to ignorePackages');
+  warnSpy.mockRestore();
+});

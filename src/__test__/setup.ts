@@ -188,7 +188,6 @@ function toMatchSpec<
       const actualStripped = actual.map(stripRanges);
       if (!deepEqual(expected, actualStripped)) {
         const formattedDiff = diff(expected, actualStripped);
-        /* istanbul ignore if */
         if (!formattedDiff) {
           throw new Error('formattedDiff is undefined');
         }
