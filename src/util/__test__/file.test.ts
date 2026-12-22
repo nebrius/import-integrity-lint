@@ -27,7 +27,6 @@ import {
   splitPathIntoSegments,
   toAbsoluteAliasTarget,
   toDotRelativePath,
-  trimTrailingPathSeparator,
 } from '../files.js';
 
 const TEST_PACKAGE_DIR = join(import.meta.dirname, 'project');
@@ -415,13 +414,6 @@ it('Can format a relative path the way specifiers and exports write it', () => {
   // A name that starts with a dot is still inside the folder
   expect(toDotRelativePath('.hidden/a.ts')).toEqual('./.hidden/a.ts');
   expect(toDotRelativePath('..a.ts')).toEqual('./..a.ts');
-});
-
-it('Can trim trailing path separators', () => {
-  expect(trimTrailingPathSeparator('a/b/c')).toEqual('a/b/c');
-  expect(trimTrailingPathSeparator('a/b/c/')).toEqual('a/b/c');
-  expect(trimTrailingPathSeparator('C:\\a\\b\\c')).toEqual('C:\\a\\b\\c');
-  expect(trimTrailingPathSeparator('C:\\a\\b\\c\\')).toEqual('C:\\a\\b\\c');
 });
 
 it('Makes an alias target absolute the way tsc reads it', () => {

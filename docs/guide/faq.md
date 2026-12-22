@@ -48,6 +48,24 @@ Import Integrity logs this warning when it finished analyzing a package and foun
 
 The warning is logged once per package each time the linter starts. Under ESLint's `--concurrency` or with Oxlint's threads, each worker logs it once. It has no setting of its own to turn it off; `ignorePackages` is the way to tell Import Integrity a package has nothing to analyze.
 
+### Why does a file get no reports?
+
+Either it has nothing to report, or Import Integrity doesn't analyze it, so every rule does nothing for it. To find out which, turn on [`debugLogging`](../configuration/repo-level-options#debuglogging), restart your editor or its lint server if you use one, and lint the file. A file that isn't analyzed gets a line in the log with the reason:
+
+- **It is in none of the packages analyzed for the root.** This is expected for a file outside every package, such as a script at the root of a monorepo. Otherwise, check these:
+  - `packageRootDir` or `monorepoRootDir` points at the wrong directory, or the monorepo's workspace configuration leaves the package out.
+  - The package is named in [`ignorePackages`](../configuration/repo-level-options#ignorepackages).
+  - The letter case of its path differs from the root in your settings or from the package's folder. See [ESLint inconsistently applies case sensitivity to file paths](#eslint-inconsistently-applies-case-sensitivity-to-file-paths).
+  - The root in your settings and the file are reached through different paths, because one of them goes through a symlink. This happens in an editor that opened the project through a symlink, for example. Use the real path in your settings, and open or lint the project at its real path. Import Integrity also logs a warning about this, once for each root and without `debugLogging`.
+  - It is reached through a symlink inside the monorepo that points at a package. Lint it at its real path. This gets no warning.
+- **It is ignored**, by default or by `ignorePatterns` or `.gitignore`. This is expected for build output. To analyze it anyway, see [`defaultIgnoreOverrides`](../configuration/package-level-options#defaultignoreoverrides) and [`ignoreOverridePatterns`](../configuration/package-level-options#ignoreoverridepatterns).
+- **It isn't among the files listed in the package.** Only [`one-shot` mode](../configuration/repo-level-options#mode) logs this, so run the linter from the command line, without `--fix`, to see it. In an editor or with `--fix`, such a file is analyzed at the path it was linted at, so its imports, and other files' imports of it, may not match. The causes:
+  - The letter case of its path differs from the one on disk. See [ESLint inconsistently applies case sensitivity to file paths](#eslint-inconsistently-applies-case-sensitivity-to-file-paths).
+  - It is in a symlinked folder inside the package. Lint it at its real path.
+  - It isn't a file on disk, such as a code block that an ESLint processor takes from a Markdown file. Import Integrity can't analyze these.
+- **It is not a JavaScript or TypeScript file.** See [Svelte, Vue and Astro components are not read](#svelte-vue-and-astro-components-are-not-read).
+- **It contains syntax errors.** It is analyzed again once they are fixed.
+
 ## Caveats
 
 ### Non-named barrel export entry points are not tracked

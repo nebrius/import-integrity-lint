@@ -33,6 +33,7 @@ import type {
   BaseSingleReexport,
 } from '../types/base.js';
 import type { GenericContext } from '../types/context.js';
+import { isCodeFile } from '../util/code.js';
 import { exitWithInternalError } from '../util/error.js';
 import {
   convertToUnixishPath,
@@ -40,6 +41,10 @@ import {
   getRelativePathFromRoot,
   isFileIgnored,
 } from '../util/files.js';
+import {
+  explainFileInNoPackage,
+  explainUnanalyzedFile,
+} from './unanalyzedFile.js';
 
 export const createRule = RuleCreator(
   (name) =>
@@ -59,6 +64,7 @@ export function getESMInfo(context: GenericContext) {
   // If we don't have package settings at this point, that means the file lives
   // outside of a package, and we can't do anything
   if (!packageSettings) {
+    explainFileInNoPackage(context.filename, repoSettings.repoRootDir);
     return;
   }
 
@@ -67,6 +73,10 @@ export function getESMInfo(context: GenericContext) {
   // check is the one files are listed with, default ignores included, so a
   // file the listing leaves out is never added to the cache below
   if (isFileIgnored(packageSettings.packageRootDir, context.filename)) {
+    explainUnanalyzedFile(
+      context.filename,
+      'it is ignored by default, or by ignorePatterns or .gitignore'
+    );
     return;
   }
 
@@ -97,7 +107,19 @@ export function getESMInfo(context: GenericContext) {
   // Format and return the ESM info
   const fileInfo = packageInfo.files.get(context.filename);
   if (!fileInfo) {
+    explainUnanalyzedFile(
+      context.filename,
+      `it isn't among the files listed in ${packageSettings.packageRootDir}`
+    );
     return;
+  }
+  // Code with syntax errors has the type `other` here too, and a line of its own
+  // in the log
+  if (!isCodeFile(context.filename)) {
+    explainUnanalyzedFile(
+      context.filename,
+      'it is not a JavaScript or TypeScript file'
+    );
   }
   return {
     fileInfo,

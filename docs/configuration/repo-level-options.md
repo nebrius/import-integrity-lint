@@ -162,7 +162,7 @@ Type: `boolean`
 
 Default: `false`
 
-When set to `true`, enables verbose logging that tells you performance numbers, when files are updated, and more.
+When set to `true`, enables verbose logging that tells you performance numbers, when files are updated, why a linted file isn't analyzed, and more. For the last one, see [Why does a file get no reports?](../guide/faq#why-does-a-file-get-no-reports)
 
 Example:
 

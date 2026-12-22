@@ -615,7 +615,10 @@ it('Builds nothing for a file outside monorepoRootDir (monorepo)', () => {
   ).toBe(packageSettings);
 });
 
-it('Finds the settings of a root written with a trailing separator', () => {
+it.each([
+  ['a trailing separator', TEST_PACKAGE_DIR + sep],
+  ['`..`', [TEST_PACKAGE_DIR, 'src', '..'].join(sep)],
+])('Finds the settings of a root written with %s', (_name, packageRootDir) => {
   const repoSettings = getAllPackageSettings({
     filename: FILE_A,
     settings: { 'import-integrity': { packageRootDir: TEST_PACKAGE_DIR } },
@@ -625,7 +628,7 @@ it('Finds the settings of a root written with a trailing separator', () => {
     getAllPackageSettings({
       filename: join(import.meta.dirname, 'outside.ts'),
       settings: {
-        'import-integrity': { packageRootDir: TEST_PACKAGE_DIR + sep },
+        'import-integrity': { packageRootDir },
       },
     }).repoSettings
   ).toBe(repoSettings);

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 
 import {
   DEFAULT_TOOLS,
@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import type { GenericContext } from '../types/context.js';
 import { describeError, exitWithError } from '../util/error.js';
-import { findConfigFileIn, trimTrailingPathSeparator } from '../util/files.js';
+import { findConfigFileIn } from '../util/files.js';
 import { debug, setVerbose, warn } from '../util/logging.js';
 
 const globalSettingsSchema = z.strictObject({
@@ -177,9 +177,7 @@ export function getRepoRootDir(
       : 'packageRootDir' in importIntegritySettings
         ? importIntegritySettings.packageRootDir
         : undefined;
-  return typeof rootDir === 'string'
-    ? trimTrailingPathSeparator(rootDir)
-    : undefined;
+  return typeof rootDir === 'string' ? resolve(rootDir) : undefined;
 }
 
 export function getUserRepoSettings(
@@ -221,8 +219,8 @@ export function getUserRepoSettings(
       exitWithError(`monorepoRootDir "${monorepoRootDir}" does not exist`);
     }
 
-    // Trim off the end `/` in case it was supplied
-    const trimmedMonorepoRootDir = trimTrailingPathSeparator(monorepoRootDir);
+    // Files are matched by path, so take out a `..` or a trailing `/`
+    const resolvedMonorepoRootDir = resolve(monorepoRootDir);
 
     // Set verbose logging, if enabled
     setVerbose(debugLogging);
@@ -232,7 +230,7 @@ export function getUserRepoSettings(
       type: 'monorepo',
       mode,
       editorUpdateRate,
-      repoRootDir: trimmedMonorepoRootDir,
+      repoRootDir: resolvedMonorepoRootDir,
       ignorePackages,
     };
   } else {
@@ -259,8 +257,8 @@ export function getUserRepoSettings(
       exitWithError(`packageRootDir "${packageRootDir}" does not exist`);
     }
 
-    // Trim off the end `/` in case it was supplied
-    const trimmedPackageRootDir = trimTrailingPathSeparator(packageRootDir);
+    // Files are matched by path, so take out a `..` or a trailing `/`
+    const resolvedPackageRootDir = resolve(packageRootDir);
 
     // Set verbose logging, if enabled
     setVerbose(debugLogging);
@@ -270,7 +268,7 @@ export function getUserRepoSettings(
     // root-level monorepo config and a per-package single-repo config without
     // duplication. Mixing the two sources is rejected to keep a single source
     // of truth per package.
-    const configFilePath = findConfigFileIn(trimmedPackageRootDir, 'config');
+    const configFilePath = findConfigFileIn(resolvedPackageRootDir, 'config');
     if (configFilePath && Object.keys(packageSettings).length > 0) {
       exitWithError(
         `Found ${configFilePath} and package-level settings in ESLint config. Config files and package-level settings cannot be used together.`
@@ -279,14 +277,14 @@ export function getUserRepoSettings(
 
     // The base config, if any, sits under whichever source the package's own
     // settings come from
-    const workspaceRootDir = findWorkspaceRoot(trimmedPackageRootDir);
+    const workspaceRootDir = findWorkspaceRoot(resolvedPackageRootDir);
 
     // Return formatted user supplied settings, minus debug logging
     return {
       type: 'singlerepo',
       mode,
       editorUpdateRate,
-      repoRootDir: trimmedPackageRootDir,
+      repoRootDir: resolvedPackageRootDir,
       packageSettings: layerPackageSettings({
         baseSettings: workspaceRootDir
           ? readBaseSettings(workspaceRootDir)
@@ -294,8 +292,8 @@ export function getUserRepoSettings(
         ownSettings: configFilePath
           ? readPackageConfigFile(configFilePath)
           : packageSettings,
-        repoRootDir: trimmedPackageRootDir,
-        packageRootDir: trimmedPackageRootDir,
+        repoRootDir: resolvedPackageRootDir,
+        packageRootDir: resolvedPackageRootDir,
       }),
     };
   }

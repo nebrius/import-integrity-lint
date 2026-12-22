@@ -16,6 +16,8 @@ In monorepo mode, custom package-level options are required to be in a configura
 
 Configuration files are written using JSON-C (JSON with comments) and are named `import-integrity.config.json` or `import-integrity.config.jsonc`. These files must live in the package root dir as a sibling to `package.json` and `tsconfig.json`. The one exception is the [base config](#base-config), which lives at the monorepo root. In monorepo mode, you must set `name` in `package.json`, because this is used by Import Integrity for cross-package import analysis.
 
+If a setting you changed doesn't take effect, restart your editor or its lint server, since some settings are only read when it starts.
+
 ## Base config
 
 A base config sets package-level options once for every package in a monorepo. It is named `import-integrity.base.json` or `import-integrity.base.jsonc`, accepts the same options as a package's configuration file, and lives at the monorepo root, next to your workspace configuration (`package.json` workspaces, `pnpm-workspace.yaml`, `rush.json`, and so on).

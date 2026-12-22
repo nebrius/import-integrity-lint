@@ -281,15 +281,6 @@ export function toDotRelativePath(relativePath: string) {
   return path === '..' || path.startsWith('../') ? path : `./${path}`;
 }
 
-export function trimTrailingPathSeparator(path: string) {
-  if (path.endsWith('/')) {
-    return path.slice(0, -1);
-  } else if (path.endsWith('\\')) {
-    return path.slice(0, -1);
-  }
-  return path;
-}
-
 /**
  * An alias target made absolute against `baseDir`, as tsc reads a `paths`
  * target. The result is native, like the paths of the files analyzed, which

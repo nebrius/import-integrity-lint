@@ -4,6 +4,7 @@ import type { MatcherState } from 'vitest';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _testOnlyResetPackageInfo } from '../module/module.js';
+import { _testOnlyResetUnanalyzedFiles } from '../rules/unanalyzedFile.js';
 import { _testOnlyResetAllSettings } from '../settings/settings.js';
 import type { AnalyzedPackageInfo } from '../types/analyzed.js';
 import type { BaseESMStatement, BasePackageInfo } from '../types/base.js';
@@ -323,6 +324,7 @@ beforeEach(() => {
   _testOnlyResetAllSettings();
   _testOnlyResetPackageInfo();
   _testOnlyResetFiles();
+  _testOnlyResetUnanalyzedFiles();
 });
 
 // The rule tester runs its cases through the test framework's functions, and
