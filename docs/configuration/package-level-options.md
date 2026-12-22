@@ -84,6 +84,8 @@ Files representing your package's public API — the set of files whose exports 
 
 Entry points also decide what an import of the package's own name reaches. As Node.js and TypeScript resolve it through `exports`, `my-package` or `my-package/utils` inside `my-package` resolves to the entry point with that specifier, and names no file when there is none.
 
+Entry points are named by the package's `name` in `package.json`, so a package without one has no entry points. Import Integrity warns when such a package declares some, in `entryPointFiles` or through `exports` or `main`. Give the package a name in its `package.json`.
+
 A declaration file beside a JavaScript entry point, such as `index.d.ts` beside `index.js`, is part of that entry point, since the two are one module.
 
 `entryPointFiles` is specified as an object of subpaths to files, like the `exports` field in `package.json` (without conditions), including the use of `*` as a wildcard. See the [Node.js package entry points documentation](https://nodejs.org/api/packages.html#package-entry-points) for more info. Note the [limitation on entry-point patterns with more than one wildcard](../guide/faq.html#entry-point-patterns-with-multiple-wildcards-are-not-supported).

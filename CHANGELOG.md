@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a warning when a package declares entry points, in `entryPointFiles` or through `exports` or `main` in `package.json`, but has no name, because it has no `package.json` or its `package.json` has no `name`. Entry points are named by the package's name, so such a package has none, and `no-unused-exports` reports its entry points' exports. Only a single package can get the warning, since in a monorepo a package with no name already stops the run
 - Fixed `no-entry-point-imports` missing imports of an entry point. It reported a named or default import only when the name was defined in an entry point, so `import { x } from './index'` passed when `index.ts` re-exports `x` from another file. It now reports every import and re-export whose module specifier names an entry point or externally imported file, whatever it takes from the file, so projects may see new reports:
   - New: an import that names an entry point for a name the entry point re-exports from another file, takes from a bare `export *`, re-exports from a package, or doesn't export at all
   - New: a re-export that names an entry point, such as `export { x } from './index'`, in a file that isn't itself an entry point or externally imported. A re-export from one entry point to another, such as a Next.js page that re-exports another page, isn't reported, and neither is one in the declaration file beside a JavaScript entry point

@@ -1,0 +1,5 @@
+{
+  "entryPointFiles": {
+    ".": "./src/index.ts"
+  }
+}

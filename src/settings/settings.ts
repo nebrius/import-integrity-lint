@@ -328,6 +328,19 @@ function addKnownPackage(userPackageSettings: PackageSettings) {
     ...mergedSettings.entryPointFiles,
   };
 
+  // Entry points are named by the package's name, so a package without one has
+  // none. One declared anyway, or one `exports` or `main` may give though
+  // nothing was inferred from it, is almost certainly a mistake
+  if (
+    !packageJsonSettings.packageName &&
+    (Object.keys(entryPointFiles).length > 0 ||
+      Object.keys(packageJsonExports ?? {}).length > 0)
+  ) {
+    warn(
+      `Package ${packageRootDir} declares entry points, in entryPointFiles or through exports or main in package.json, but has no package name, since it has no package.json or its package.json has no name. Entry points are named by the package's name, so none of its files is an entry point. Give the package a name in its package.json.`
+    );
+  }
+
   // Clean up any aliases
   const wildcardAliases: ParsedPackageSettings['wildcardAliases'] = {};
   const fixedAliases: ParsedPackageSettings['fixedAliases'] = {};
