@@ -46,7 +46,9 @@ function getOriginModuleType(exportEntry) {
 
 for (const exportEntry of fileInfo.exports) {
   if (getOriginModuleType(exportEntry) === 'thirdParty') {
-    // This export passes on a name from a third party package
+    // This export passes on a name from an external package (referred to as
+    // "thirdParty" in code for historical reasons): an npm package, or another
+    // package in the monorepo
   }
 }
 ```

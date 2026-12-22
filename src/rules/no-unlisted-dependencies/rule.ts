@@ -8,14 +8,14 @@ export const noUnlistedDependencies = createRule({
   meta: {
     docs: {
       description:
-        'Ensures that third party module specifiers are listed in package.json',
+        'Ensures that imported external packages are listed in package.json',
     },
     schema: [],
     fixable: undefined,
     type: 'problem',
     messages: {
       unlistedDependency:
-        'Third party module specifier "{{specifier}}" is not listed in package.json. If it resolves anyway, the usual cause is a transitive dependency, installed only because another package depends on it.',
+        'Module specifier "{{specifier}}" is not listed in package.json. If it resolves anyway, it is usually a transitive dependency, installed only because another package depends on it. In a monorepo, it may also be another package in the monorepo',
     },
     defaultOptions: [],
   },
@@ -47,13 +47,7 @@ export const noUnlistedDependencies = createRule({
       ...fileInfo.singleReexports,
       ...fileInfo.barrelReexports,
     ]) {
-      // An empty specifier, what an editor leaves behind after auto-closing
-      // the quotes, resolves as third party. no-unresolved-imports reports it
-      // with its own message.
-      if (
-        statement.resolvedModuleType !== 'thirdParty' ||
-        statement.moduleSpecifier === ''
-      ) {
+      if (statement.resolvedModuleType !== 'thirdParty') {
         continue;
       }
 

@@ -109,6 +109,9 @@ const EXPECTED_FILE_A: StrippedAnalyzedFileDetails = {
       resolvedModulePath: FILE_G,
       resolvedModuleType: 'firstPartyCode',
       rootModuleType: undefined,
+      // g.ts is `export * from 'eslint'`, which isn't followed outside the
+      // package
+      unfollowedBarrelSpecifiers: ['eslint'],
     },
     {
       type: 'singleImport',

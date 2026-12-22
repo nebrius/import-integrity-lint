@@ -1,6 +1,6 @@
 ---
 title: import-integrity/no-external-barrel-reexports
-description: Ensures that code does not barrel reexport built-in or third party modules.
+description: Ensures that code does not barrel reexport external modules.
 outline: deep
 ---
 

@@ -10,11 +10,11 @@ TypeScript already catches unresolved imports in `.ts` files, so this rule might
 
 Bundlers do catch unresolved module specifiers (`'nonexistent'` in `import foo from 'nonexistent'`), so those failures surface at build time, and this rule leaves them there (see [Limitations](#missing-modules-are-not-reported)). What the bundler step doesn't catch are unresolved symbols within resolvable modules. If `./a` exists but doesn't export `nope`, then `import { nope } from './a'` will pass the bundler step and fail at runtime. This rule catches those.
 
-Whether a third party module specifier is listed in `package.json` is checked by [`no-unlisted-dependencies`](../no-unlisted-dependencies).
+Whether an external package is listed in `package.json` is checked by [`no-unlisted-dependencies`](../no-unlisted-dependencies).
 
 When a module specifier resolves to a code file in the package, the symbol (the `bar` in `import { bar } from './foo'`) is validated: a named import, or a re-export in an entry point, must land on an export that exists. This catches a common class of bugs where a module specifier resolves correctly but the imported name doesn't exist in the target file.
 
-For external modules (builtins, URLs and third party packages), Import Integrity doesn't have full visibility into the module's exports, so symbol-level checking isn't possible, and the import isn't checked.
+For [external modules](../../guide/how-it-works#external-packages-and-modules), the import isn't checked, since a name is resolved within the importing package. That holds even when the module is another package in the monorepo that Import Integrity analyzes.
 
 ## Examples
 
@@ -74,7 +74,13 @@ export * from 'node:path';
 import { join } from './a'; // reported, even though node:path exports join
 ```
 
-The plugin doesn't know what a third-party or built-in module exports, so a name that can only come through a bare `export *` of one has nothing to resolve to, and it is reported whether or not the module exports it. [`no-unused-exports`](../no-unused-exports) also reports the `export *` as unused unless something imports `a.ts` as a namespace, and [`no-external-barrel-reexports`](../no-external-barrel-reexports), which is in the recommended config, reports the `export *` itself. Import the name from the module directly, or re-export it by name (`export { join } from 'node:path'`), which resolves.
+A name is resolved within the importing package, so this rule doesn't follow an `export *` out of it, even into another package in the monorepo that Import Integrity analyzes. A name that nothing in the package supplies is reported even if an external module behind a bare `export *` exports it. When the search for the name passed such an `export *`, the message names the module:
+
+```
+Import "join" was not found in this package. It may come from 'node:path', through an `export *` that isn't followed outside the package. If so, import it from there directly or re-export it by name. If not, fix the import, or a re-export it goes through
+```
+
+The rule can't tell whether the module exports the name, so a misspelled name gets the same message. When the search passes more than one such `export *`, the message names each module, in the order met. [`no-unused-exports`](../no-unused-exports) also reports the `export *` as unused unless something imports `a.ts` as a namespace, and [`no-external-barrel-reexports`](../no-external-barrel-reexports), which is in the recommended config, reports the `export *` itself. If the module does export the name, import it from the module directly, or re-export it by name (`export { join } from 'node:path'`), which resolves.
 
 This is the opposite of a bare `export *` of a first party file the plugin can't see, described above, which is trusted to supply the name: that shape is common for generated code, while `no-external-barrel-reexports` rejects this one.
 
@@ -102,7 +108,7 @@ console.log(path.joins('a', 'b')); // path.joins doesn't exist
 
 `a.ts` imports the local barrel `b.ts`, which reexports `node:path` as a namespace. Even though `node:path` is a built-in we have visibility into, the level of indirection means this rule can't catch the typo (`joins` instead of `join`).
 
-The [`no-external-barrel-reexports`](../no-external-barrel-reexports) rule prevents barrel reexports of third-party and built-in modules, which mitigates this edge case at its source.
+The [`no-external-barrel-reexports`](../no-external-barrel-reexports) rule prevents barrel reexports of modules outside the package, which mitigates this edge case at its source.
 
 ## Configuration
 

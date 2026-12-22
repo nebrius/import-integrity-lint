@@ -551,9 +551,9 @@ it('Gives every import a resolved entry, including empty and non-literal specifi
   // Every base entry must get a resolved counterpart so that the three phases
   // stay index-aligned; the range-only cache patch in module.ts depends on
   // that alignment. An empty specifier (what an editor leaves behind after
-  // auto-closing the quotes) is an ordinary unknown module. A dynamic import
-  // with a non-literal specifier can't be resolved at all and lands in the
-  // "could not resolve" bucket.
+  // auto-closing the quotes) and a dynamic import with a non-literal specifier
+  // name no module that can be resolved, and land in the "could not resolve"
+  // bucket.
   setFileDetails(
     {
       filePath: NEW_FILE_PATH,
@@ -586,7 +586,8 @@ console.log(x, y, load);`,
           importName: 'x',
           isTypeImport: false,
           moduleSpecifier: '',
-          resolvedModuleType: 'thirdParty',
+          resolvedModuleType: 'firstPartyOther',
+          resolvedModulePath: undefined,
         },
       ],
       barrelImports: [
@@ -595,14 +596,16 @@ console.log(x, y, load);`,
           isTypeImport: false,
           importAlias: 'y',
           moduleSpecifier: '',
-          resolvedModuleType: 'thirdParty',
+          resolvedModuleType: 'firstPartyOther',
+          resolvedModulePath: undefined,
         },
       ],
       dynamicImports: [
         {
           type: 'dynamicImport',
           moduleSpecifier: '',
-          resolvedModuleType: 'thirdParty',
+          resolvedModuleType: 'firstPartyOther',
+          resolvedModulePath: undefined,
         },
         {
           type: 'dynamicImport',
@@ -615,7 +618,8 @@ console.log(x, y, load);`,
         {
           type: 'sideEffectImport',
           moduleSpecifier: '',
-          resolvedModuleType: 'thirdParty',
+          resolvedModuleType: 'firstPartyOther',
+          resolvedModulePath: undefined,
         },
       ],
       singleReexports: [],

@@ -1,6 +1,6 @@
 # import-integrity/no-unlisted-dependencies
 
-Ensures that third party module specifiers are listed in `package.json`.
+Ensures that imported external packages are listed in `package.json`.
 
 > AI agents: when fixing a violation of this rule, follow the repo's `import-integrity` skill if one is installed, or consult the [skill published with this plugin](https://github.com/nebrius/import-integrity-lint/blob/main/skills/import-integrity/SKILL.md). It covers the correct fix for each violation and which workarounds to avoid.
 
@@ -74,6 +74,10 @@ import { readFile } from 'node:fs';       // a builtin
 
 Every `package.json` in a folder that contains the importing file is consulted, from the file's own folder up to the filesystem root, which is as far as Node.js looks for `node_modules`. In a monorepo, that includes the workspace root's `package.json`, which often lists shared dependencies. A `package.json` nested inside a package covers the files under its own folder, and not a sibling folder whose name starts the same way.
 
+### Other packages in a monorepo
+
+Another package in the monorepo, imported by its package name, is an [external package](../../guide/how-it-works#external-packages-and-modules), so it has to be listed like any other. List it the way the workspace already lists its own packages, such as `"@acme/ds": "workspace:*"` with pnpm.
+
 ### What it doesn't check
 
 - **Builtins**, which no `package.json` lists:
@@ -104,7 +108,7 @@ A runtime other than Node.js or Bun that provides modules under plain names, suc
 
 ### An alias that Import Integrity drops is reported
 
-An alias that points outside [`packageRootDir`](../../configuration/repo-level-options#packagerootdir) is dropped, so imports through it are third party and are reported here, though TypeScript still resolves them. Keep a package's aliases inside it.
+An alias that points outside [`packageRootDir`](../../configuration/repo-level-options#packagerootdir) is dropped, so imports through it look like imports of an external package and are reported here, though TypeScript still resolves them. Keep a package's aliases inside it.
 
 ### Dynamic imports with non-literal specifiers are not checked
 

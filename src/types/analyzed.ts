@@ -20,6 +20,16 @@ type AnalyzedImportBase =
        */
       rootModuleType: undefined;
 
+      /**
+       * The module specifiers of the bare `export *` statements of external
+       * modules, which are built-in or `thirdParty`, that the search for an
+       * unresolved name passed, in the order met and without repeats. A name is
+       * resolved within the importing package, so these aren't followed, and
+       * whether one of them supplies the name isn't known. Absent when the
+       * search passed none.
+       */
+      unfollowedBarrelSpecifiers?: string[];
+
       // Similar to the resolved equivalent, we have to add this to narrow down
       // types properly in test code
       rootModulePath?: undefined;

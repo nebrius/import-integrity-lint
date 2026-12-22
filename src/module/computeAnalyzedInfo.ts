@@ -310,6 +310,15 @@ type RootInfo =
     };
 
 /**
+ * What a by-name resolution writes onto a single origin: where the name ends,
+ * or when it ends nowhere, the bare `export *` statements of modules outside
+ * the package that the search passed, if any, which may or may not supply it
+ */
+type Resolution =
+  | RootInfo
+  | { rootModuleType: undefined; unfollowedBarrelSpecifiers?: string[] };
+
+/**
  * Runs one origin to completion: a single origin resolves the one name it
  * imports, a barrel origin marks the whole namespace it yields. An origin that
  * doesn't point at first party code has nothing to reach.
@@ -321,15 +330,15 @@ function analyzeOrigin(origin: Origin, run: Run) {
   const ctx: Context = { ...run, origin, namespaceVisited: new Map() };
   if (origin.type === 'single') {
     // Only a single origin has a root, and this is the one place it is written
-    const root = resolveName(
-      ctx,
+    Object.assign(
       origin.importEntry,
-      origin.importEntry.importName,
-      'single'
+      resolveName(
+        ctx,
+        origin.importEntry,
+        origin.importEntry.importName,
+        'single'
+      )
     );
-    if (root) {
-      Object.assign(origin.importEntry, root);
-    }
   } else {
     markTargetNamespace(
       ctx,
@@ -517,7 +526,8 @@ function markImported(ctx: Context, entry: Reachable, via: Via) {
 /**
  * Finds what `name`, imported through `target`, refers to, recording every
  * entry the lookup passes through as reached by the origin. Returns what the
- * name ultimately resolves to, or `undefined` if it wasn't found.
+ * name ultimately resolves to, or if it wasn't found, the bare `export *`
+ * statements outside the package that the searches passed.
  *
  * Code the plugin can see always wins. Only when it supplies nothing does a
  * second search let a bare `export *` of a module the plugin can't look
@@ -530,15 +540,27 @@ function resolveName(
   target: Target,
   name: string,
   via: Via
-): RootInfo | undefined {
-  return (
+): Resolution {
+  const unfollowed = new Set<string>();
+  const root =
     searchTarget(ctx, target, name, {
       via,
       visited: new Set(),
       opaque: false,
+      unfollowed,
     }) ??
-    searchTarget(ctx, target, name, { via, visited: new Set(), opaque: true })
-  );
+    searchTarget(ctx, target, name, {
+      via,
+      visited: new Set(),
+      opaque: true,
+      unfollowed,
+    });
+  if (root) {
+    return root;
+  }
+  return unfollowed.size
+    ? { rootModuleType: undefined, unfollowedBarrelSpecifiers: [...unfollowed] }
+    : { rootModuleType: undefined };
 }
 
 /**
@@ -588,6 +610,13 @@ type NameSearch = {
    * inside may supply the name
    */
   opaque: boolean;
+  /**
+   * The module specifiers of the bare `export *` statements of modules outside
+   * the package that the search passed. Both of a resolution's searches share
+   * it, and a set keeps the order met and drops a repeat, such as the same
+   * `export *` in a JavaScript module and in the declaration beside it.
+   */
+  unfollowed: Set<string>;
 };
 
 function searchName(
@@ -677,16 +706,25 @@ function searchName(
     return undefined;
   }
   for (const reexportEntry of fileDetails.barrelReexports) {
-    // Technically speaking, it's possible for the root export to exist behind
-    // a non-first-party `export *` if, say, someone did something stupid like
-    // `import { join } from './foo'` coupled with `export * from 'node:path'`.
-    // That's really bad coding though so we're not going to support it here,
-    // and `no-external-barrel-reexports` reports it. First party modules the
-    // plugin can't look inside are handled by the opaque search below.
+    if (reexportEntry.exportName !== undefined) {
+      continue;
+    }
+    // A name is resolved within the importing package, so an `export *` of a
+    // built-in or third party module, another package in the monorepo
+    // included, isn't followed, as in `import { join } from './foo'` where
+    // foo.ts has `export * from 'node:path'`. Its specifier is recorded, for
+    // no-unresolved-imports to name if nothing in the package supplies the
+    // name, and no-external-barrel-reexports reports the `export *` itself.
+    // First party modules the plugin can't look inside are handled by the
+    // opaque search below.
     if (
-      reexportEntry.exportName !== undefined ||
-      reexportEntry.resolvedModuleType !== 'firstPartyCode'
+      reexportEntry.resolvedModuleType === 'builtin' ||
+      reexportEntry.resolvedModuleType === 'thirdParty'
     ) {
+      search.unfollowed.add(reexportEntry.moduleSpecifier);
+      continue;
+    }
+    if (reexportEntry.resolvedModuleType !== 'firstPartyCode') {
       continue;
     }
     const root = searchTarget(ctx, reexportEntry, name, search);

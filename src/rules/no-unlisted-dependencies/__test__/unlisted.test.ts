@@ -297,6 +297,19 @@ import '#nowhere';`,
       errors: [{ messageId: 'unlistedDependency' }],
       settings: SETTINGS,
     },
+    // Another package in the monorepo, imported by its name, is third party,
+    // and packages/two doesn't list packages/one
+    {
+      code: `import { a } from '@unlisted/one'`,
+      filename: FILE_D,
+      errors: [
+        {
+          messageId: 'unlistedDependency',
+          data: { specifier: '@unlisted/one' },
+        },
+      ],
+      settings: SETTINGS,
+    },
     // A value statement needs the package itself, not just its types
     {
       code: `import React from 'react'`,

@@ -34,12 +34,17 @@ ruleTester.run('no-unresolved-imports (alias miss)', noUnresolvedImports, {
   valid: [],
   invalid: [
     // star.ts is `export * from 'listed'`, an external module, which supplies
-    // no name the plugin can trace
+    // no name the plugin can trace, so the report names it
     {
       code: `import { anything } from './star';\n`,
       filename: FILE_A,
       settings: SETTINGS,
-      errors: [{ messageId: 'noUnresolvedImports' }],
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'anything', specifiers: "'listed'" },
+        },
+      ],
     },
   ],
 });

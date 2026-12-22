@@ -618,7 +618,8 @@ console.log(x, load);
     expect(singleImports[1]).toMatchObject({
       importName: 'x',
       moduleSpecifier: '',
-      resolvedModuleType: 'thirdParty',
+      resolvedModuleType: 'firstPartyOther',
+      resolvedModulePath: undefined,
     });
     expect(dynamicImports).toHaveLength(1);
     expect(dynamicImports[0]).toMatchObject({

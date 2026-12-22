@@ -114,7 +114,7 @@ A file is considered a test file based on filename and folder conventions (e.g. 
 
 ### Declaration file exports
 
-Exports listed in declaration files (`.d.ts`, `.d.mts`, `.d.cts`) are not checked. This is intentional for the common case where declaration files declare ambient types for third-party modules. The downside: if a declaration file declares types for a neighboring JavaScript file (`.js`, `.mjs`, `.cjs`) and exports types not present in the JavaScript file, those declaration-only exports won't be flagged even if they're only imported by tests.
+Exports listed in declaration files (`.d.ts`, `.d.mts`, `.d.cts`) are not checked. This is intentional for the common case where declaration files declare ambient types for npm packages. The downside: if a declaration file declares types for a neighboring JavaScript file (`.js`, `.mjs`, `.cjs`) and exports types not present in the JavaScript file, those declaration-only exports won't be flagged even if they're only imported by tests.
 
 ### Barrel imports
 

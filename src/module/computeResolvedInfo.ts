@@ -305,10 +305,10 @@ export function resolveModuleSpecifier(
   moduleSpecifier: string | undefined
 ): Resolved {
   // A dynamic import with no static specifier (`import(someVariable)`) can't
-  // be resolved at all and lands in the "could not resolve" bucket. An empty
-  // specifier, what an editor leaves behind after auto-closing the quotes,
-  // resolves to a third party module like any other unknown specifier.
-  if (moduleSpecifier === undefined) {
+  // be resolved at all and lands in the "could not resolve" bucket. So does an
+  // empty specifier, what an editor leaves behind after auto-closing the
+  // quotes, which names no module.
+  if (moduleSpecifier === undefined || moduleSpecifier === '') {
     return {
       resolvedModuleType: 'firstPartyOther',
       resolvedModulePath: undefined,

@@ -50,7 +50,7 @@ Details for the information computed in this stage can be viewed in the [types f
 
 This phase goes through every import/reexport entry from the first phase and resolves the module specifier. This phase is the second most performance intensive phase, taking around 10% of total execution time. On VS Code, this phase takes 0.26 seconds, out of 2.6 seconds total.
 
-Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or third party) in a very specific order:
+Import Integrity uses its own high-performance resolver to achieve this speed. It resolves module specifiers to one of three types (built-in, first party or external package) in a very specific order:
 
 1. A built-in module that has a fixed name: one of Node.js's, as reported by `builtinModules` in the `node:module` module, or any `node:` specifier, or Bun's `bun`
 2. A file within the current `packageRootDir`, aka first party, through a relative path, an alias, or the package's own name, which reaches the entry point with that specifier. An alias is a `paths` or [`alias`](../configuration/package-level-options#alias) entry, or for a name that starts with `#`, an entry of the [`imports` field](../configuration/package-level-options#imports-in-package-json) of `package.json`, which comes after a `paths` or `alias` entry that points at no file
@@ -58,13 +58,21 @@ Import Integrity uses its own high-performance resolver to achieve this speed. I
    - A name that starts with `$` is one of SvelteKit's own modules, such as `$app/navigation`, a built-in module that SvelteKit provides
    - A name that starts with `#` names no file, since no `imports` entry matched it
    - Any other specifier with a prefix is a built-in module that a runtime or bundler plugin provides, such as `bun:test`, `astro:content` or `virtual:pwa-register`. A URL (`http:`, `https:`, `file:` or `data:`) is not a built-in.
-4. A third party module
+4. A module from an [external package](#external-packages-and-modules), or a URL
 
-Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move third party module resolution to the end, and can "default" to imports being third party imports if not found in memory (the only case where file-system lookups are usually needed).
+Module specifiers are resolved in this order because we already have a list of built-in modules and first party files _in memory_, meaning we never have to touch the filesystem. By skipping file I/O, resolving is significantly faster than it would be otherwise, and is even on par with [OXC's Rust-based resolver](https://github.com/oxc-project/oxc-resolver) despite being written in JavaScript. We can get away with this because we move external packages to the end, and can "default" to imports being of an external package if not found in memory (the only case where file-system lookups are usually needed).
 
 In this phase, where an import resolves depends only on its module specifier, the set of files in the package, the aliases, the entry point files, and the dependencies listed in `package.json` files (an alias that points at no file gives way to the package's own name and to a listed package). Editing a code file changes none of these, so an edit only re-resolves that file's own imports. Adding or deleting a file, making a file an entry point or no longer one, or changing the dependencies in a `package.json` file, can change where other files' imports resolve, so it re-resolves every file. The edit is by far the more common case, so caching still measurably improves performance in this phase.
 
 Details for the information computed in this stage can be viewed in the [types file for resolved information](https://github.com/nebrius/import-integrity-lint/blob/main/src/types/resolved.ts).
+
+### External packages and modules
+
+An external package is any package other than the importing one: an npm package, or another package in the monorepo, imported by its package name. That holds even when [`monorepoRootDir`](../configuration/repo-level-options#monoreporootdir) is set and Import Integrity analyzes the other package too.
+
+An external module is any module outside the package: a built-in module, a URL, or a module from an external package.
+
+Custom rules see an import of an external package with a `resolvedModuleType` of `'thirdParty'`. For [`no-unused-package-exports`](../rules/no-unused-package-exports/), [phase 4](#phase-4-monorepo-analysis) follows imports and re-exports of another package into its entry point, except a bare `export *`, which nothing follows. For a relative path or an alias into another package's folder, see [`packageRootDir`](../configuration/repo-level-options#packagerootdir).
 
 ### How a path names a file
 

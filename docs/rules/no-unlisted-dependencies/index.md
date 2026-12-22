@@ -1,6 +1,6 @@
 ---
 title: import-integrity/no-unlisted-dependencies
-description: Ensures that third party module specifiers are listed in `package.json`.
+description: Ensures that imported external packages are listed in `package.json`.
 outline: deep
 ---
 

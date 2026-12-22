@@ -5,14 +5,14 @@ export const noExternalBarrelReexports = createRule({
   meta: {
     docs: {
       description:
-        'Ensures that code does not barrel reexport builtin or third party modules. Doing so is not supported by import-integrity for performance reasons',
+        'Ensures that code does not barrel reexport external modules',
     },
     schema: [],
     fixable: undefined,
     type: 'problem',
     messages: {
       noExternalBarrelReexports:
-        'Barrel reexporting builtin or third party modules is not supported',
+        'Barrel reexporting an external module, such as a built-in module, an npm package or another package in the same monorepo, is not supported',
     },
     defaultOptions: [],
   },

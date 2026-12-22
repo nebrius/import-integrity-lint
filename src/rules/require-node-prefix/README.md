@@ -10,8 +10,8 @@ Node.js built-ins can be imported as either `'<module-name>'` or `'node:<module-
 
 The `node:` prefix has several benefits:
 
-- It makes the import obviously a built-in at a glance, instead of looking like a third-party package
-- It lets import-sorting tools like [`eslint-plugin-simple-import-sort`](https://github.com/lydell/eslint-plugin-simple-import-sort) group built-ins separately from third-party imports
+- It makes the import obviously a built-in at a glance, instead of looking like an npm package
+- It lets import-sorting tools like [`eslint-plugin-simple-import-sort`](https://github.com/lydell/eslint-plugin-simple-import-sort) group built-ins separately from npm packages
 - It's the only form that works for some newer built-ins. For example, `node:test` and `node:sea` must be imported with the prefix; the unprefixed form does not exist for those modules
 - It is required by Bun and Deno
 

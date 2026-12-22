@@ -17,8 +17,8 @@ export type Resolved =
       // with or without `node:`, Bun's `bun`, one of SvelteKit's, a name
       // starting with `$` (`$app/navigation`) that no alias claimed, or a
       // specifier with any other prefix (`bun:test`, `astro:content`) that no
-      // alias claimed. A URL (`http:`, `https:`, `file:` or `data:`) is third
-      // party.
+      // alias claimed. A URL (`http:`, `https:`, `file:` or `data:`) is
+      // `thirdParty`.
       resolvedModuleType: 'builtin';
 
       // The environment that defines the module: `node` for Node.js's own
@@ -34,6 +34,11 @@ export type Resolved =
       resolvedDeclarationPath?: undefined;
     }
   | {
+      // A module from an external package, referred to as `thirdParty` in code
+      // for historical reasons: an npm package, or another package in the
+      // monorepo, imported by its package name. That holds even when
+      // `monorepoRootDir` is set and the plugin analyzes the other package too.
+      // A URL has this type as well.
       resolvedModuleType: 'thirdParty';
 
       // Declared so that code can read a statement's paths without first
@@ -95,7 +100,8 @@ export type Resolved =
        * importing package itself is one of these when no entry point file has
        * that specifier. So is a name starting with `#` that no package.json
        * `imports` entry claims, or that an entry claims without a target the
-       * plugin follows, such as `null`.
+       * plugin follows, such as `null`. So is an empty specifier, which names
+       * no module.
        *
        * This is also how a dynamic import with no static specifier
        * (`import(someVariable)`) is recorded: there is nothing to resolve, so

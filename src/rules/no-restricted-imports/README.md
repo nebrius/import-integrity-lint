@@ -6,7 +6,7 @@ Restricts which files can import which modules.
 
 ## Rule Details
 
-This rule lets you define restrictions on which files can import which modules. Restrictions can apply to first-party files within your codebase or to third-party packages, and can use either string paths or regular expressions (with capture groups for parameterized restrictions). Regular expressions can be written as `RegExp` literals or, in JSON and Oxlint configs, as `{ regex, flags }` objects.
+This rule lets you define restrictions on which files can import which modules. Restrictions can apply to first-party files, within the package, or to modules outside it, such as npm packages, other packages in the monorepo and built-in modules, and can use either string paths or regular expressions (with capture groups for parameterized restrictions). Regular expressions can be written as `RegExp` literals or, in JSON and Oxlint configs, as `{ regex, flags }` objects.
 
 Unlike most rules in Import Integrity, `no-restricted-imports` is not enabled in the default configuration. It requires rule-specific options that depend on your codebase's architecture, so it can't be configured automatically. Enabling it without options is a configuration error, and linting stops with a message saying so.
 
@@ -58,7 +58,7 @@ Regular expressions can't use the `g` or `y` flags. Both make a regular expressi
 
 ### `type`
 
-The kind of module being restricted. Must be either `'first-party'` (files within your codebase) or `'third-party'` (npm packages or built-in modules).
+The kind of module being restricted. Must be either `'first-party'` (files within the package) or `'third-party'` ([external modules](../../guide/how-it-works#external-packages-and-modules), including those from other packages in the monorepo, referred to as third party here for historical reasons). A `'third-party'` entry matches on the module specifier as written, whatever it resolves to.
 
 ### `filepath` (first-party only)
 
@@ -172,7 +172,7 @@ import { thing } from './sensitive';
 
 With this configuration, the regex captures the page name (`settings`, `posts`, etc.) and the `allowed` pattern references that capture as `$1`. A file under `page-contents/settings/` can only be imported by other files under `page-contents/settings/`. For the same configuration in a JSON or Oxlint config, see [Regular expressions in JSON and Oxlint configs](#regular-expressions-in-json-and-oxlint-configs).
 
-### Restricting a third-party module
+### Restricting an external module
 
 ```js
 // Configuration

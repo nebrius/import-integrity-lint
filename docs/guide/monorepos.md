@@ -6,7 +6,7 @@ outline: deep
 
 # Monorepos
 
-Import Integrity supports three setup patterns for monorepos, each with different tradeoffs around performance, configuration overhead, and which rules are available.
+Import Integrity supports three setup patterns for monorepos, each with different tradeoffs around performance, configuration overhead, and which rules are available. In all three, another package in the monorepo, imported by its package name, is an [external package](./how-it-works.md#external-packages-and-modules), the same as an npm package, even with `monorepoRootDir` set.
 
 ## Option 1: separate configs per package
 

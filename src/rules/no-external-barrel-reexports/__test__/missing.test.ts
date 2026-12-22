@@ -20,6 +20,18 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('no-external-barrel-reexports', noExternalBarrelReexports, {
   valid: [
+    // An empty specifier names no module, and is no-unresolved-imports' to
+    // report
+    {
+      code: `export * from '';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          packageRootDir: TEST_PACKAGE_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // An exported namespace import is an export of this file, not a barrel
     // re-export of the module
     {

@@ -29,6 +29,8 @@ export const noUnresolvedImports = createRule({
     messages: {
       noUnresolvedImports:
         'Import "{{name}}" does not point to a valid first party export',
+      unfollowedBarrelReexport:
+        'Import "{{name}}" was not found in this package. It may come from {{specifiers}}, through an `export *` that isn\'t followed outside the package. If so, import it from there directly or re-export it by name. If not, fix the import, or a re-export it goes through',
       emptyModuleSpecifier: 'Module specifier is empty',
     },
     defaultOptions: [],
@@ -58,9 +60,7 @@ export const noUnresolvedImports = createRule({
     // no-unlisted-dependencies' job.
 
     // An empty specifier is what an editor leaves behind after auto-closing
-    // the quotes. It resolves as an unknown bare specifier, which
-    // no-unlisted-dependencies skips, so it is reported here with its own
-    // message.
+    // the quotes. It names no module, so it gets a message of its own here.
     function reportEmptySpecifier(entry: Statement): boolean {
       if (entry.moduleSpecifier !== '') {
         return false;
@@ -70,6 +70,31 @@ export const noUnresolvedImports = createRule({
         range: entry.moduleSpecifierNodeRange,
       });
       return true;
+    }
+
+    // A name that resolves nowhere. When the search passed a bare `export *`
+    // of a module outside the package, which isn't followed, the name may
+    // exist there, may be wrong, such as a typo, or may go through a re-export
+    // that is, so the message names those modules and covers all three.
+    function reportUnresolved(
+      range: Statement['statementNodeRange'],
+      name: string,
+      unfollowedBarrelSpecifiers: string[] | undefined
+    ) {
+      report(
+        unfollowedBarrelSpecifiers
+          ? {
+              range,
+              messageId: 'unfollowedBarrelReexport',
+              data: {
+                name,
+                specifiers: unfollowedBarrelSpecifiers
+                  .map((specifier) => `'${specifier}'`)
+                  .join(' or '),
+              },
+            }
+          : { range, messageId: 'noUnresolvedImports', data: { name } }
+      );
     }
 
     // First check imports
@@ -93,13 +118,11 @@ export const noUnresolvedImports = createRule({
         importEntry.type === 'singleImport' &&
         importEntry.rootModuleType === undefined
       ) {
-        report({
-          range: importEntry.symbolNodeRange,
-          messageId: 'noUnresolvedImports',
-          data: {
-            name: importEntry.importName,
-          },
-        });
+        reportUnresolved(
+          importEntry.symbolNodeRange,
+          importEntry.importName,
+          importEntry.unfollowedBarrelSpecifiers
+        );
       }
     }
 
@@ -113,20 +136,19 @@ export const noUnresolvedImports = createRule({
       }
 
       // Check if the root export could be resolved, which is only available for
-      // single reexports, and only traced when they are entry points
+      // single reexports, and only traced when they are entry points. The name
+      // that resolves nowhere is the one it imports, not the one it exports.
       if (
         reexportEntry.resolvedModuleType === 'firstPartyCode' &&
         reexportEntry.type === 'singleReexport' &&
         reexportEntry.rootModuleType === undefined &&
         (reexportEntry.isEntryPoint || reexportEntry.isExternallyImported)
       ) {
-        report({
-          range: reexportEntry.symbolNodeRange,
-          messageId: 'noUnresolvedImports',
-          data: {
-            name: reexportEntry.exportName,
-          },
-        });
+        reportUnresolved(
+          reexportEntry.symbolNodeRange,
+          reexportEntry.importName,
+          reexportEntry.unfollowedBarrelSpecifiers
+        );
       }
     }
 

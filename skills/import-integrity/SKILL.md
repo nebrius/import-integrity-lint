@@ -4,12 +4,13 @@ description: >
   Use when ESLint or Oxlint reports a violation from an `import-integrity/`
   rule, with messages like "must be imported in another file", "must be
   imported by non-test files", "does not point to a valid first party
-  export", "is not listed in package.json", "Imports/reexports cannot form a
-  cycle", "Test code should not be imported in production code", "Entry point
-  files should not be imported from inside their package", or "Default import
-  alias must not have the same name as a named export". Explains the correct
-  fix for each rule, which obvious fixes are wrong, and when a violation needs
-  a human decision instead of a code change.
+  export", "was not found in this package", "is not listed in package.json",
+  "Imports/reexports cannot form a cycle", "Test code should not be imported
+  in production code", "Entry point files should not be imported from inside
+  their package", or "Default import alias must not have the same name as a
+  named export". Explains the correct fix for each rule, which obvious fixes
+  are wrong, and when a violation needs a human decision instead of a code
+  change.
 license: MIT
 ---
 
@@ -77,10 +78,11 @@ whether the export or its intended consumer is new, before deleting anything:
   which declares a test-only export the rules understand.
 - Genuinely public API, or a file a framework consumes: a human decision —
   see the last section.
-- `Export "<unnamed>"` on an `export * from` a builtin or npm package, with
-  names imported through it: they are used, but the plugin can't see them
-  through the `export *`. Re-export the names explicitly, as for
-  no-external-barrel-reexports below; don't delete the statement.
+- `Export "<unnamed>"` on an `export * from` a builtin, an npm package or
+  another package in the monorepo, with names imported through it: they are
+  used, but the plugin doesn't follow the `export *` out of the package.
+  Re-export the names explicitly, as for no-external-barrel-reexports below;
+  don't delete the statement.
 
 ### `Import "{{name}}" does not point to a valid first party export` (no-unresolved-imports)
 
@@ -92,20 +94,35 @@ export was removed but is still needed, restore it. A module path that is
 itself wrong, here or in a re-export along the way, is not reported by this
 rule; TypeScript or the bundler will say so.
 
-One exception: a name that reaches a builtin or npm package only through a
-bare `export *` (`export * from 'node:path'` in the barrel) is reported even
-when the package exports it, because the plugin can't see inside the package.
-Don't delete the import or add a stub export. Import the name from the package
-directly, or replace the `export *` with explicit re-exports, as for
-no-external-barrel-reexports below.
+### ``Import "{{name}}" was not found in this package. It may come from ..., through an `export *` that isn't followed outside the package. ...`` (no-unresolved-imports)
 
-### `Third party module specifier "{{specifier}}" is not listed in package.json. If it resolves anyway, ...` (no-unlisted-dependencies)
+Nothing in the package supplies the name, and the search for it passed a bare
+`export *` of each module the message names (`export * from 'node:path'` in
+the barrel): a builtin, an npm package or another package in the monorepo. A
+name is resolved within the importing package, so the plugin doesn't follow
+that `export *` and can't tell whether the module has the name. Check first
+whether one of the modules exports it, under its original name if a re-export
+along the way renames it (`export { a as b }`):
 
-No `package.json` covering the file lists this package. Usually it is a
-transitive dependency: another package depends on it, and hoisting puts it
-where Node.js finds it, so the import works until that package changes. Two
-other causes look the same, and neither is fixed by adding a dependency.
-Check for them first:
+- One does: don't delete the import or add a stub export. Import the name
+  from the module directly, or replace the `export *` with explicit
+  re-exports, as for no-external-barrel-reexports below.
+- None does: the name is wrong or its export is gone. Fix it as in the
+  section above, `does not point to a valid first party export`.
+
+### `Module specifier "{{specifier}}" is not listed in package.json. If it resolves anyway, ...` (no-unlisted-dependencies)
+
+No `package.json` covering the file lists this package. Check first whether it
+is another package in the monorepo: the specifier is the `name` in that
+package's `package.json`, or a path under that name. If so, list it the way
+the workspace already lists its own packages, such as `workspace:*` with pnpm,
+even when a tsconfig `paths` entry also matches it. Don't install it from the
+registry, which can fetch whatever the registry holds under that name.
+
+Otherwise, it is usually a transitive dependency: another package depends on
+it, and hoisting puts it where Node.js finds it, so the import works until
+that package changes. Two other causes look the same, and neither is fixed by
+adding a dependency. Check for them first:
 
 - **An alias.** The specifier matches a key in tsconfig `paths`, in the
   `alias` setting of the import-integrity config, or in the bundler's alias
@@ -116,7 +133,7 @@ Check for them first:
   for `k6/http`. If the project's runtime or bundler documents the module as
   its own, stop and ask a human.
 
-Otherwise, add it to the correct `package.json` (`dependencies` or
+If it is neither, add it to the correct `package.json` (`dependencies` or
 `devDependencies`) and install.
 
 ### `Module specifier is empty` (no-unresolved-imports)
@@ -203,10 +220,11 @@ per-export usage untrackable. Replace it with a named barrel
 (`export * as x from './x'`) or explicit reexports (`export { a, b } from
 './x'`).
 
-### `Barrel reexporting builtin or third party modules is not supported` (no-external-barrel-reexports)
+### `Barrel reexporting an external module, such as a built-in module, an npm package or another package in the same monorepo, is not supported` (no-external-barrel-reexports)
 
-`export * from` a builtin or npm package can't be analyzed. Reexport the
-specific names instead: `export { join, resolve } from 'node:path'`.
+`export * from` an external module (a builtin, an npm package or another
+package in the monorepo) isn't followed. Reexport the specific names instead:
+`export { join, resolve } from 'node:path'`.
 
 ### `Entry point file "..." has no exports` / `Externally imported file "..." has no exports` (no-empty-entry-points)
 
@@ -216,10 +234,18 @@ itself is stale, fixing it is a settings change — a human decision.
 
 ### `Entry point export "{{name}}" must be imported in another package` (no-unused-package-exports)
 
-Monorepo-only: an entry-point export isn't imported by any other package. If
-it shouldn't be public, stop exporting it from the entry point. If the package
-is published or consumed outside the monorepo, exempting it is a settings
-decision — stop and ask.
+Monorepo-only: the plugin found no import of an entry-point export in any
+other package. It can miss one that goes through a bare `export *`, so before
+removing anything, search the other packages for uses of the name, including
+as a member of a namespace (`icons.Icon`):
+
+- A use leads back to this entry point: keep the export. Follow the use back
+  to the entry point, and replace each bare `export *` on the way that is in
+  an entry point or names another package with explicit re-exports of the
+  names used through it, as for no-external-barrel-reexports above.
+- No use leads back to it: if it shouldn't be public, stop exporting it from
+  the entry point. If the package is published or consumed outside the
+  monorepo, exempting it is a settings decision, so stop and ask.
 
 ### `Import of built-in module "{{specifier}}" is not allowed. Its provider, "{{provider}}", is not in this rule's allow option.` (no-builtin-modules)
 

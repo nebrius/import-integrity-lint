@@ -28,7 +28,7 @@ For more information, see [Phase 2: Module specifier resolution](./how-it-works.
 
 Both options exempt files from unused-export analysis, but they signal different things about *who* imports the file's exports:
 
-- Use [`entryPointFiles`](../configuration/package-level-options.html#entrypointfiles) for files that are part of your package's public API — exports intended to be consumed by other code that imports your package (whether external consumers or other packages in your monorepo).
+- Use [`entryPointFiles`](../configuration/package-level-options.html#entrypointfiles) for files that are part of your package's public API — exports intended to be consumed by other code that imports your package (whether other packages in your monorepo or consumers outside it).
 
 - Use [`externallyImportedFiles`](../configuration/package-level-options.html#externallyimportedfiles) for files whose exports are imported by an external system such as a framework — for example, Next.js's `page.tsx` files, which the Next.js runtime imports directly without your code referencing them.
 

@@ -178,6 +178,30 @@ export * from 'unknown';`,
         },
       },
     },
+    // p.ts has `export * from 'eslint'` and `export * from './b'`, and b.ts
+    // supplies `b`, so the import resolves there
+    {
+      code: `import { b } from './p';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // t.ts is `export * from ''`, an unfinished edit. The statement is reported
+    // in t.ts, and what it will supply isn't known
+    {
+      code: `import { x } from './t';`,
+      filename: FILE_A,
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // k.ts exports the default it imports from g.ts, which has no other
     // export, so `g` resolves to g.ts's default
     {
@@ -246,6 +270,19 @@ export * from 'unknown';`,
         },
       },
     },
+    // q.ts is `export * as ns from './b'`, a named barrel, which supplies
+    // only `ns`, so `b` isn't looked for behind it
+    {
+      code: `import { b } from './q'`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noUnresolvedImports', data: { name: 'b' } }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
     // Reported at the name with no export behind it
     {
       code: `import { unknown } from './b'`,
@@ -265,10 +302,226 @@ export * from 'unknown';`,
         },
       },
     },
+    // c.ts is `export * from 'eslint'`, which isn't followed outside the
+    // package, so an entry point's re-export through it names that module
     {
       code: `export { SourceCode } from './c';`,
       filename: FILE_A,
-      errors: [{ messageId: 'noUnresolvedImports' }],
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'SourceCode', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // s.ts is `export * from 'node:path'`, a built-in module, which isn't
+    // followed either
+    {
+      code: `import { join } from './s';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'join', specifiers: "'node:path'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // `export *` never forwards `default`, so c.ts's can't supply it, and the
+    // report doesn't name that module
+    {
+      code: `import def from './c';`,
+      filename: FILE_A,
+      errors: [{ messageId: 'noUnresolvedImports', data: { name: 'default' } }],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // The search can't tell a typo from a name the outside module has: p.ts
+    // also has `export * from './b'`, and b.ts exports `b`
+    {
+      code: `import { bb } from './p';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'bb', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // r.ts names `gone` in a re-export of b.ts, which doesn't export it, beside
+    // `export * from 'eslint'`. The re-export is what's broken, which the end of
+    // the message allows for
+    {
+      code: `import { gone } from './r';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'gone', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // A renaming re-export is reported under the name it takes, which is the one
+    // that resolves nowhere, in both messages
+    {
+      code: `export { SourceCode as Renamed } from './c';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'SourceCode', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    {
+      code: `export { gone as Renamed } from './b';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'noUnresolvedImports',
+          data: { name: 'gone' },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // u.ts is `export { SourceCode as Glyph } from './c'`, and the message gives
+    // the name the import uses
+    {
+      code: `import { Glyph } from './u';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'Glyph', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // v.ts is `export * from '@test/two'`, another package in the monorepo. It
+    // does export `d`, and the plugin analyzes it, but it is outside this package
+    {
+      code: `import { d } from './v';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'd', specifiers: "'@test/two'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // An import names every `export *` outside the package that the search
+    // passed, in the order met: here through n.ts's first party `export *`
+    // to c.ts's
+    {
+      code: `import { SourceCode } from './n';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'SourceCode', specifiers: "'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // l.ts has two, in its order
+    {
+      code: `import { z } from './l';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'z', specifiers: "'zod' or 'eslint'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // m.ts reaches c.ts's before its own, which comes after
+    {
+      code: `import { z } from './m';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'z', specifiers: "'eslint' or 'zod'" },
+        },
+      ],
+      settings: {
+        'import-integrity': {
+          monorepoRootDir: MONOREPO_ROOT_DIR,
+          mode: 'fix',
+        },
+      },
+    },
+    // o.js and the o.d.ts beside it, one module, both `export * from
+    // 'eslint'`, which is named once
+    {
+      code: `import { SourceCode } from './o.js';`,
+      filename: FILE_A,
+      errors: [
+        {
+          messageId: 'unfollowedBarrelReexport',
+          data: { name: 'SourceCode', specifiers: "'eslint'" },
+        },
+      ],
       settings: {
         'import-integrity': {
           monorepoRootDir: MONOREPO_ROOT_DIR,
